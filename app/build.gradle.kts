@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val buildStateFile = rootProject.file("build-state.json")
+val buildStateText = buildStateFile.takeIf { it.exists() }?.readText().orEmpty()
+fun buildStateValue(key: String): String =
+    Regex("\"$key\"\\s*:\\s*\"?([^\",\\n]+)\"?").find(buildStateText)?.groupValues?.get(1)?.trim().orEmpty()
+val buildId = buildStateValue("buildId").ifBlank { "261208068" }
+val buildPhase = buildStateValue("phase").ifBlank { "Alpha" }
+val buildVersionName = "$buildPhase-$buildId"
+
 android {
     namespace = "com.txtly.app"
     compileSdk = 37
@@ -12,9 +20,9 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "Alpha-261208067"
-        buildConfigField("String", "BUILD_ID", "\"261208067\"")
-        buildConfigField("String", "PHASE", "\"Alpha\"")
+        versionName = buildVersionName
+        buildConfigField("String", "BUILD_ID", "\"$buildId\"")
+        buildConfigField("String", "PHASE", "\"$buildPhase\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

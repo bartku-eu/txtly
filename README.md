@@ -1,6 +1,6 @@
 # Txtly
 
-**Alpha · Build 261208067**
+**Alpha · Build 261208068**
 
 A lightweight text and source code editor for Android, built with Kotlin and Jetpack Compose.
 
@@ -24,18 +24,21 @@ A lightweight text and source code editor for Android, built with Kotlin and Jet
 - Gradle 9.7.1 (wrapper included)
 
 ## Build
+Use the build script so every build gets a new Build ID:
 ```bash
 export ANDROID_HOME=/path/to/android-sdk
-./gradlew assembleDebug
+./tools/build-debug.sh
 ```
 APK: `app/build/outputs/apk/debug/app-debug.apk`
 
+`build-state.json` is the source of truth for the Build ID and phase.
+
 ## Versioning
 - Build ID format: `YYMMDDNNN`
-- Current build: `261208067`
+- Current build: `261208068`
 - Current phase: `Alpha`
 - Build state: `build-state.json`
-- Android `versionName`: `Alpha-261208067`
+- Android `versionName`: `Alpha-261208068`
 
 ## Documentation
 - [Release lifecycle](docs/Release.md)

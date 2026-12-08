@@ -23,3 +23,6 @@ Thumbs.db
 *.jks
 *.keystore
 keystore.properties
+
+# Build ID lock
+build-state.lock

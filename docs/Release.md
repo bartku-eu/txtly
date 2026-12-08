@@ -87,3 +87,12 @@ Every completed stage report includes:
 - known issues and unverified behaviour;
 - package path or why no package was created;
 - Git status and checkpoint/tag information.
+
+## 10. Build workflow (Android)
+- `build-state.json` is the authoritative source for `buildId` and `phase`.
+- Every build must allocate a new Build ID before compilation:
+  - `./tools/build-debug.sh`
+  - `./tools/build-release.sh`
+- Each script locks `build-state.lock`, increments the daily sequence, updates `build-state.json`, then invokes Gradle.
+- `app/build.gradle.kts` reads `buildId`/`phase` from `build-state.json`; do not hardcode them.
+- Running `./gradlew assembleDebug` directly reuses the last allocated ID; use the scripts for official builds.

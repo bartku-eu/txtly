@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -166,24 +167,24 @@ fun FileBrowserScreen(
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (showFabMenu) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.new_file))
-                        FloatingActionButton(
-                            onClick = { nameInput = ""; showCreateFile = true; showFabMenu = false },
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ) {
-                            Icon(painterResource(R.drawable.ic_file), contentDescription = stringResource(R.string.new_file), modifier = Modifier.size(20.dp))
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.new_folder))
-                        FloatingActionButton(
-                            onClick = { nameInput = ""; showCreateFolder = true; showFabMenu = false },
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ) {
-                            Icon(painterResource(R.drawable.ic_folder), contentDescription = stringResource(R.string.new_folder), modifier = Modifier.size(20.dp))
+                    androidx.compose.material3.Surface(
+                        modifier = Modifier.width(200.dp),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 2.dp,
+                        shadowElevation = 8.dp
+                    ) {
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            BrowserMenuRow(stringResource(R.string.new_file), R.drawable.ic_file) {
+                                nameInput = ""
+                                showCreateFile = true
+                                showFabMenu = false
+                            }
+                            BrowserMenuRow(stringResource(R.string.new_folder), R.drawable.ic_folder) {
+                                nameInput = ""
+                                showCreateFolder = true
+                                showFabMenu = false
+                            }
                         }
                     }
                 }
@@ -345,5 +346,17 @@ private fun mimeTypeFor(name: String): String {
         "xml" -> "application/xml"
         "md" -> "text/markdown"
         else -> "text/plain"
+    }
+}
+
+@Composable
+private fun BrowserMenuRow(label: String, iconRes: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, fontSize = 15.sp)
+        Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
     }
 }
