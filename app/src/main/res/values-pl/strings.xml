@@ -89,4 +89,12 @@
     <string name="unsaved_title">Niezapisane zmiany</string>
     <string name="unsaved_message">Masz niezapisane zmiany. Czy chcesz je zapisać?</string>
     <string name="discard">Odrzuć</string>
+    <string name="about_studio">BARTKU Dev Studio</string>
+    <string name="author_website">Strona autora</string>
+    <string name="facebook">Facebook</string>
+    <string name="twitter_x">X (Twitter)</string>
+    <string name="github">GitHub</string>
+    <string name="copyright">Copyright 2026 by Bartku</string>
+    <string name="not_available_now">Obecnie niedostępne</string>
+    <string name="build_line">Build %1$s · %2$s</string>
 </resources>
