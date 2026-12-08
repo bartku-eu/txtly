@@ -304,13 +304,13 @@ fun EditorScreen(
                     }
                     if (showColorRow) {
                         androidx.compose.material3.Surface(
-                            modifier = Modifier.wrapContentWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            modifier = Modifier.align(Alignment.End).wrapContentWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surface,
                             tonalElevation = 2.dp,
                             shadowElevation = 6.dp
                         ) {
-                            Row(Modifier.padding(horizontal = 12.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("#E53935", "#43A047", "#1E88E5", "#FB8C00", "#8E24AA", "#212121").forEach { hex ->
                                     Box(Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(hex))).clickable {
                                         wrapSelection("<span style=\"color: $hex;\">", "</span>")
