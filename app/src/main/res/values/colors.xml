@@ -3,4 +3,5 @@
     <color name="txtly_blue">#1976D2</color>
     <color name="txtly_blue_dark">#1565C0</color>
     <color name="purple_500">#1976D2</color>
+    <color name="splash_background">#F4F8FE</color>
 </resources>
