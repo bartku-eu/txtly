@@ -3,6 +3,7 @@ package com.txtly.app.ui.screens.favorites
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,12 +35,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.txtly.app.R
 import com.txtly.app.data.model.RecentFile
 import com.txtly.app.data.repository.FavoritesRepository
@@ -53,7 +57,6 @@ fun FavoritesScreen(
     val context = LocalContext.current
     val favRepo = remember { FavoritesRepository(context) }
     var favs by remember { mutableStateOf(favRepo.getAll()) }
-    var fullName by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
@@ -86,9 +89,15 @@ fun FavoritesScreen(
                         ) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(painterResource(if (f.isDirectory) R.drawable.ic_folder else R.drawable.ic_file), contentDescription = null, tint = com.txtly.app.util.FileIcon.tintFor(f.name, f.isDirectory), modifier = Modifier.padding(end = 12.dp))
-                                Text(f.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).clickable { fullName = f.name })
-                                IconButton(onClick = { favRepo.remove(f.uri); favs = favRepo.getAll() }) {
-                                    Text("✕")
+                                Text(f.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Box(
+                                    modifier = Modifier.size(24.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable {
+                                        favRepo.remove(f.uri)
+                                        favs = favRepo.getAll()
+                                    },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("✕", fontSize = 14.sp)
                                 }
                             }
                         }
@@ -98,11 +107,5 @@ fun FavoritesScreen(
         }
     }
 
-    fullName?.let { name ->
-        AlertDialog(
-            onDismissRequest = { fullName = null },
-            title = { Text(name) },
-            confirmButton = { TextButton(onClick = { fullName = null }) { Text(stringResource(R.string.close)) } }
-        )
-    }
+
 }

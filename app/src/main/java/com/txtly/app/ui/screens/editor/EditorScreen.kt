@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ripple
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
@@ -73,10 +75,13 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.txtly.app.R
 import com.txtly.app.data.model.FileNode
+import com.txtly.app.data.repository.FavoritesRepository
 import com.txtly.app.data.repository.FileRepository
 import com.txtly.app.data.repository.RecentFilesRepository
+import com.txtly.app.data.model.RecentFile
 import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.theme.AppearanceManager
 import com.txtly.app.ui.theme.CodeTextStyle
@@ -101,6 +106,7 @@ fun EditorScreen(
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val fileRepo = remember { FileRepository(context) }
     val recentRepo = remember { RecentFilesRepository(context) }
+    val favoritesRepo = remember { FavoritesRepository(context) }
     val settingsRepo = remember { SettingsRepository(context) }
     val scope = rememberCoroutineScope()
 
@@ -252,59 +258,69 @@ fun EditorScreen(
             } else if (previewMode) {
                 MarkdownPreview(text = textFieldValue.text, modifier = Modifier.fillMaxSize().padding(12.dp))
             } else {
-                Column(Modifier.fillMaxSize().blur(if (drawerOpen) 2.dp else 0.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp, bottom = 4.dp)
-                    ) {
+                Box(Modifier.fillMaxSize().blur(if (drawerOpen) 2.dp else 0.dp)) {
+                    Column(Modifier.fillMaxSize()) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp, bottom = 4.dp)
                         ) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                CompactIconButton(R.drawable.ic_cut, stringResource(R.string.cut)) {
-                                    val sel = textFieldValue.selection
-                                    val start = sel.start.coerceIn(0, textFieldValue.text.length)
-                                    val end = sel.end.coerceIn(0, textFieldValue.text.length)
-                                    if (start != end) {
-                                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(textFieldValue.text.substring(start, end)))
-                                        textFieldValue = TextFieldValue(textFieldValue.text.removeRange(start, end), TextRange(start))
-                                    }
-                                }
-                                CompactIconButton(R.drawable.ic_copy, stringResource(R.string.copy)) {
-                                    val sel = textFieldValue.selection
-                                    val start = sel.start.coerceIn(0, textFieldValue.text.length)
-                                    val end = sel.end.coerceIn(0, textFieldValue.text.length)
-                                    if (start != end) clipboard.setText(androidx.compose.ui.text.AnnotatedString(textFieldValue.text.substring(start, end)))
-                                }
-                                CompactIconButton(R.drawable.ic_paste, stringResource(R.string.paste)) {
-                                    val clip = clipboard.getText()
-                                    if (clip != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                    CompactIconButton(R.drawable.ic_cut, stringResource(R.string.cut)) {
                                         val sel = textFieldValue.selection
                                         val start = sel.start.coerceIn(0, textFieldValue.text.length)
                                         val end = sel.end.coerceIn(0, textFieldValue.text.length)
-                                        val newText = textFieldValue.text.substring(0, start) + clip.text + textFieldValue.text.substring(end)
-                                        textFieldValue = TextFieldValue(newText, TextRange(start + clip.text.length))
+                                        if (start != end) {
+                                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(textFieldValue.text.substring(start, end)))
+                                            textFieldValue = TextFieldValue(textFieldValue.text.removeRange(start, end), TextRange(start))
+                                        }
                                     }
-                                }
-                                VerticalDivider()
-                                PillButton("B", false, onClick = { wrapSelection("**", "**") }) { Text("B", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp) }
-                                VerticalDivider()
-                                PillButton("I", false, onClick = { wrapSelection("*", "*") }) { Text("I", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 16.sp) }
-                                VerticalDivider()
-                                PillButton("U", false, onClick = { wrapSelection("<u>", "</u>") }) { Text("U", fontSize = 16.sp) }
-                                VerticalDivider()
-                                PillButton("Color", showColorRow, onClick = { showColorRow = !showColorRow; if (showColorRow) showSizeRow = false }) {
-                                    Text("🎨", fontSize = 16.sp)
-                                }
-                                PillButton("Size", showSizeRow, onClick = { showSizeRow = !showSizeRow; if (showSizeRow) showColorRow = false }) {
-                                    Text("Tt", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                    CompactIconButton(R.drawable.ic_copy, stringResource(R.string.copy)) {
+                                        val sel = textFieldValue.selection
+                                        val start = sel.start.coerceIn(0, textFieldValue.text.length)
+                                        val end = sel.end.coerceIn(0, textFieldValue.text.length)
+                                        if (start != end) clipboard.setText(androidx.compose.ui.text.AnnotatedString(textFieldValue.text.substring(start, end)))
+                                    }
+                                    CompactIconButton(R.drawable.ic_paste, stringResource(R.string.paste)) {
+                                        val clip = clipboard.getText()
+                                        if (clip != null) {
+                                            val sel = textFieldValue.selection
+                                            val start = sel.start.coerceIn(0, textFieldValue.text.length)
+                                            val end = sel.end.coerceIn(0, textFieldValue.text.length)
+                                            val newText = textFieldValue.text.substring(0, start) + clip.text + textFieldValue.text.substring(end)
+                                            textFieldValue = TextFieldValue(newText, TextRange(start + clip.text.length))
+                                        }
+                                    }
+                                    VerticalDivider()
+                                    PillButton("B", false, onClick = { wrapSelection("**", "**") }) { Text("B", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp) }
+                                    VerticalDivider()
+                                    PillButton("I", false, onClick = { wrapSelection("*", "*") }) { Text("I", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 16.sp) }
+                                    VerticalDivider()
+                                    PillButton("U", false, onClick = { wrapSelection("<u>", "</u>") }) { Text("U", fontSize = 16.sp) }
+                                    VerticalDivider()
+                                    PillButton("Color", showColorRow, onClick = { showColorRow = !showColorRow; if (showColorRow) showSizeRow = false }) {
+                                        Text("🎨", fontSize = 16.sp)
+                                    }
+                                    PillButton("Size", showSizeRow, onClick = { showSizeRow = !showSizeRow; if (showSizeRow) showColorRow = false }) {
+                                        Text("Tt", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                    }
                                 }
                             }
                         }
+                        BasicTextField(
+                            value = textFieldValue,
+                            onValueChange = { textFieldValue = it },
+                            modifier = Modifier.fillMaxSize().padding(12.dp),
+                            textStyle = CodeTextStyle.merge(TextStyle(color = MaterialTheme.colorScheme.onSurface)),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            visualTransformation = HighlightTransformation(extension, findQuery, currentMatch, matches)
+                        )
                     }
                     if (showColorRow) {
                         androidx.compose.material3.Surface(
-                            modifier = Modifier.align(Alignment.End).wrapContentWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            modifier = Modifier.align(Alignment.TopEnd).wrapContentWidth().padding(top = 56.dp, end = 16.dp).zIndex(2f),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surface,
                             tonalElevation = 2.dp,
@@ -322,7 +338,7 @@ fun EditorScreen(
                     }
                     if (showSizeRow) {
                         androidx.compose.material3.Surface(
-                            modifier = Modifier.align(Alignment.End).width(220.dp).padding(end = 16.dp, top = 4.dp, bottom = 4.dp),
+                            modifier = Modifier.align(Alignment.TopEnd).width(220.dp).padding(top = 56.dp, end = 16.dp).zIndex(2f),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surface,
                             tonalElevation = 2.dp,
@@ -344,17 +360,6 @@ fun EditorScreen(
                                 }
                             }
                         }
-                    }
-                    Box(Modifier.fillMaxSize()) {
-
-                        BasicTextField(
-                            value = textFieldValue,
-                            onValueChange = { textFieldValue = it },
-                            modifier = Modifier.fillMaxSize().padding(12.dp),
-                            textStyle = CodeTextStyle.merge(TextStyle(color = MaterialTheme.colorScheme.onSurface)),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            visualTransformation = HighlightTransformation(extension, findQuery, currentMatch, matches)
-                        )
                     }
                 }
             }
@@ -395,6 +400,11 @@ fun EditorScreen(
                             }
                             MenuRow(stringResource(R.string.appearance), R.drawable.ic_settings) {
                                 showQuickAppearance = true
+                                showFabMenu = false
+                            }
+                            val isFav = favoritesRepo.isFavorite(fileUri)
+                            MenuRow(if (isFav) stringResource(R.string.remove_from_favorites) else stringResource(R.string.add_to_favorites), R.drawable.ic_star) {
+                                if (isFav) favoritesRepo.remove(fileUri) else favoritesRepo.add(RecentFile(fileUri, fileName, false))
                                 showFabMenu = false
                             }
                         }
@@ -609,15 +619,31 @@ fun EditorScreen(
 }
 
 @Composable
+private fun FormatClickable(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+    content: @Composable () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(bounded = true, color = MaterialTheme.colorScheme.primary),
+                onClick = onClick
+            )
+            .padding(contentPadding),
+        contentAlignment = Alignment.Center
+    ) { content() }
+}
+
+@Composable
 private fun PillButton(label: String, selected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    androidx.compose.material3.Surface(
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.clickable(onClick = onClick)
-    ) {
-        androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) { content() }
-    }
+    FormatClickable(selected = selected, onClick = onClick) { content() }
 }
 
 @Composable
@@ -641,9 +667,11 @@ private fun MenuRow(label: String, iconRes: Int, onClick: () -> Unit) {
 
 @Composable
 private fun CompactIconButton(iconRes: Int, description: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier.size(36.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
+    FormatClickable(
+        selected = false,
+        onClick = onClick,
+        modifier = Modifier.size(36.dp),
+        contentPadding = PaddingValues(0.dp)
     ) {
         Icon(painterResource(iconRes), contentDescription = description, modifier = Modifier.size(18.dp))
     }

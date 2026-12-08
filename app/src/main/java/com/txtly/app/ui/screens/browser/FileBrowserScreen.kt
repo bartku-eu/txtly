@@ -51,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.txtly.app.data.model.FileNode
+import com.txtly.app.data.model.RecentFile
+import com.txtly.app.data.repository.FavoritesRepository
 import com.txtly.app.data.repository.FileRepository
 import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.screens.settings.SettingsDialog
@@ -68,8 +70,10 @@ fun FileBrowserScreen(
     val context = LocalContext.current
     val fileRepo = remember { FileRepository(context) }
     val settingsRepo = remember { SettingsRepository(context) }
+    val favoritesRepo = remember { FavoritesRepository(context) }
     val scope = rememberCoroutineScope()
     var showSettings by remember { mutableStateOf(false) }
+    var isFavorite by remember { mutableStateOf(favoritesRepo.isFavorite(treeUri)) }
     val tree = Uri.parse(treeUri)
 
     val rootDoc = remember { fileRepo.rootDocumentUri(tree) }
@@ -144,7 +148,19 @@ fun FileBrowserScreen(
                         }
                     }) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = androidx.compose.ui.Modifier.size(28.dp)) }
                 },
-                actions = {}
+                actions = {
+                    IconButton(onClick = {
+                        if (isFavorite) favoritesRepo.remove(treeUri)
+                        else favoritesRepo.add(RecentFile(treeUri, displayName, true))
+                        isFavorite = !isFavorite
+                    }) {
+                        Icon(
+                            painterResource(if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_outline),
+                            contentDescription = stringResource(if (isFavorite) R.string.remove_from_favorites else R.string.add_to_favorites),
+                            tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
             )
         },
         floatingActionButton = {

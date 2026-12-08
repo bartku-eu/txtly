@@ -97,4 +97,6 @@
     <string name="copyright">Copyright 2026 by Bartku</string>
     <string name="not_available_now">Obecnie niedostępne</string>
     <string name="build_line">Build %1$s · %2$s</string>
+    <string name="add_to_favorites">Dodaj do ulubionych</string>
+    <string name="remove_from_favorites">Usuń z ulubionych</string>
 </resources>
