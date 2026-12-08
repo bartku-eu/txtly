@@ -1,0 +1,656 @@
+package com.txtly.app.ui.screens.editor
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.txtly.app.R
+import com.txtly.app.data.model.FileNode
+import com.txtly.app.data.repository.FileRepository
+import com.txtly.app.data.repository.RecentFilesRepository
+import com.txtly.app.data.repository.SettingsRepository
+import com.txtly.app.ui.theme.AppearanceManager
+import com.txtly.app.ui.theme.CodeTextStyle
+import com.txtly.app.ui.theme.ThemeManager
+import com.txtly.app.ui.screens.settings.SettingsDialog
+import com.txtly.app.util.ExportUtils
+import com.txtly.app.util.FileIcon
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditorScreen(
+    fileUri: String,
+    fileName: String,
+    folderUri: String? = null,
+    onBack: () -> Unit,
+    onOpenFile: (String, String, String?) -> Unit = { _, _, _ -> }
+) {
+    val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val fileRepo = remember { FileRepository(context) }
+    val recentRepo = remember { RecentFilesRepository(context) }
+    val settingsRepo = remember { SettingsRepository(context) }
+    val scope = rememberCoroutineScope()
+
+    val extension = fileName.substringAfterLast('.', "").lowercase()
+    val folderName = folderUri?.let { runCatching { fileRepo.displayName(Uri.parse(it)) }.getOrNull() } ?: "Folder"
+    var textFieldValue by remember { mutableStateOf(TextFieldValue("")) }
+    var loading by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var showFind by remember { mutableStateOf(false) }
+    var replaceMode by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
+    var replaceQuery by remember { mutableStateOf("") }
+    var currentMatch by remember { mutableStateOf(0) }
+    var showSettings by remember { mutableStateOf(false) }
+    var drawerOpen by remember { mutableStateOf(false) }
+    var previewMode by remember { mutableStateOf(extension == "md") }
+    var titleOverflow by remember { mutableStateOf(false) }
+    var showFullName by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showFabMenu by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var showColorDialog by remember { mutableStateOf(false) }
+    var showColorRow by remember { mutableStateOf(false) }
+    var showSizeRow by remember { mutableStateOf(false) }
+    var pendingOpenFile by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showSizeDialog by remember { mutableStateOf(false) }
+    var showQuickAppearance by remember { mutableStateOf(false) }
+    var originalText by remember { mutableStateOf<String?>(null) }
+    var showUnsavedDialog by remember { mutableStateOf(false) }
+
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    LaunchedEffect(drawerOpen) { if (drawerOpen) drawerState.open() else drawerState.close() }
+    LaunchedEffect(drawerState.currentValue) { drawerOpen = drawerState.isOpen }
+
+    val uri = Uri.parse(fileUri)
+
+    val matches = remember(findQuery, textFieldValue.text) {
+        if (findQuery.isEmpty()) emptyList()
+        else {
+            val list = mutableListOf<IntRange>()
+            var idx = 0
+            while (true) {
+                val i = textFieldValue.text.indexOf(findQuery, idx, ignoreCase = true)
+                if (i < 0) break
+                list.add(i until i + findQuery.length)
+                idx = i + findQuery.length.coerceAtLeast(1)
+            }
+            list
+        }
+    }
+
+    LaunchedEffect(fileUri) {
+        loading = true
+        try {
+            val content = fileRepo.readText(uri)
+            textFieldValue = TextFieldValue(content)
+            originalText = content
+            recentRepo.add(com.txtly.app.data.model.RecentFile(fileUri, fileName, false))
+        } catch (e: Exception) {
+            error = e.message
+        }
+        loading = false
+    }
+
+    var sidebarUri by remember { mutableStateOf(folderUri?.let { Uri.parse(it) }?.let { fileRepo.rootDocumentUri(it) }) }
+    var sidebarTree by remember { mutableStateOf(folderUri?.let { Uri.parse(it) }) }
+    var sidebarChildren by remember { mutableStateOf<List<FileNode>>(emptyList()) }
+    LaunchedEffect(sidebarUri) {
+        val t = sidebarTree
+        val u = sidebarUri
+        if (t != null && u != null) {
+            try { sidebarChildren = fileRepo.listChildren(u, t) } catch (e: Exception) { sidebarChildren = emptyList() }
+        }
+    }
+    LaunchedEffect(pendingOpenFile) {
+        val p = pendingOpenFile
+        if (p != null) {
+            kotlinx.coroutines.delay(250)
+            onOpenFile(p.first, p.second, folderUri)
+            pendingOpenFile = null
+        }
+    }
+
+    fun exportPdf() {
+        scope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) { ExportUtils.writePdf(context, textFieldValue.text, fileName) }
+                ExportUtils.share(context, file, "application/pdf")
+            } catch (e: Exception) { error = e.message }
+        }
+    }
+    fun exportHtml() {
+        scope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) { ExportUtils.writeHtml(context, textFieldValue.text, fileName) }
+                ExportUtils.share(context, file, "text/html")
+            } catch (e: Exception) { error = e.message }
+        }
+    }
+
+    fun wrapSelection(prefix: String, suffix: String) {
+        val sel = textFieldValue.selection
+        val start = sel.start.coerceIn(0, textFieldValue.text.length)
+        val end = sel.end.coerceIn(0, textFieldValue.text.length)
+        val selected = textFieldValue.text.substring(start, end).ifEmpty { "text" }
+        val newText = textFieldValue.text.substring(0, start) + prefix + selected + suffix + textFieldValue.text.substring(end)
+        textFieldValue = TextFieldValue(newText)
+    }
+
+    val hasUnsavedChanges = originalText != null && textFieldValue.text != originalText
+
+    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showSettings && !showQuickAppearance && !showFabMenu) {
+        showUnsavedDialog = true
+    }
+
+    BackHandler(enabled = drawerOpen || showFind || showSettings || showQuickAppearance) {
+        when {
+            drawerOpen -> drawerOpen = false
+            showFind -> showFind = false
+            showSettings -> showSettings = false
+            showQuickAppearance -> showQuickAppearance = false
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).statusBarsPadding().height(64.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { if (hasUnsavedChanges) showUnsavedDialog = true else onBack() }) {
+                Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp))
+            }
+            Text(fileName, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = 20.sp, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+            if (folderUri != null) {
+                IconButton(onClick = { drawerOpen = !drawerOpen }) {
+                    Icon(painterResource(R.drawable.ic_folder_outline), contentDescription = stringResource(R.string.sidebar), tint = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (loading) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Text(stringResource(R.string.loading))
+                }
+            } else if (error != null) {
+                Text(stringResource(R.string.error_prefix, error ?: ""), modifier = Modifier.padding(16.dp))
+            } else if (previewMode) {
+                MarkdownPreview(text = textFieldValue.text, modifier = Modifier.fillMaxSize().padding(12.dp))
+            } else {
+                Column(Modifier.fillMaxSize().blur(if (drawerOpen) 2.dp else 0.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp, bottom = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                CompactIconButton(R.drawable.ic_cut, stringResource(R.string.cut)) {
+                                    val sel = textFieldValue.selection
+                                    val start = sel.start.coerceIn(0, textFieldValue.text.length)
+                                    val end = sel.end.coerceIn(0, textFieldValue.text.length)
+                                    if (start != end) {
+                                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(textFieldValue.text.substring(start, end)))
+                                        textFieldValue = TextFieldValue(textFieldValue.text.removeRange(start, end), TextRange(start))
+                                    }
+                                }
+                                CompactIconButton(R.drawable.ic_copy, stringResource(R.string.copy)) {
+                                    val sel = textFieldValue.selection
+                                    val start = sel.start.coerceIn(0, textFieldValue.text.length)
+                                    val end = sel.end.coerceIn(0, textFieldValue.text.length)
+                                    if (start != end) clipboard.setText(androidx.compose.ui.text.AnnotatedString(textFieldValue.text.substring(start, end)))
+                                }
+                                CompactIconButton(R.drawable.ic_paste, stringResource(R.string.paste)) {
+                                    val clip = clipboard.getText()
+                                    if (clip != null) {
+                                        val sel = textFieldValue.selection
+                                        val start = sel.start.coerceIn(0, textFieldValue.text.length)
+                                        val end = sel.end.coerceIn(0, textFieldValue.text.length)
+                                        val newText = textFieldValue.text.substring(0, start) + clip.text + textFieldValue.text.substring(end)
+                                        textFieldValue = TextFieldValue(newText, TextRange(start + clip.text.length))
+                                    }
+                                }
+                                VerticalDivider()
+                                PillButton("B", false, onClick = { wrapSelection("**", "**") }) { Text("B", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp) }
+                                VerticalDivider()
+                                PillButton("I", false, onClick = { wrapSelection("*", "*") }) { Text("I", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 16.sp) }
+                                VerticalDivider()
+                                PillButton("U", false, onClick = { wrapSelection("<u>", "</u>") }) { Text("U", fontSize = 16.sp) }
+                                VerticalDivider()
+                                PillButton("Color", showColorRow, onClick = { showColorRow = !showColorRow; if (showColorRow) showSizeRow = false }) {
+                                    Text("🎨", fontSize = 16.sp)
+                                }
+                                PillButton("Size", showSizeRow, onClick = { showSizeRow = !showSizeRow; if (showSizeRow) showColorRow = false }) {
+                                    Text("Tt", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                    if (showColorRow) {
+                        androidx.compose.material3.Surface(
+                            modifier = Modifier.wrapContentWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 2.dp,
+                            shadowElevation = 6.dp
+                        ) {
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("#E53935", "#43A047", "#1E88E5", "#FB8C00", "#8E24AA", "#212121").forEach { hex ->
+                                    Box(Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(hex))).clickable {
+                                        wrapSelection("<span style=\"color: $hex;\">", "</span>")
+                                        showColorRow = false
+                                    })
+                                }
+                                Box(Modifier.width(1.dp).height(20.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                                TextButton(onClick = { showColorRow = false }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("✕") }
+                            }
+                        }
+                    }
+                    if (showSizeRow) {
+                        androidx.compose.material3.Surface(
+                            modifier = Modifier.align(Alignment.End).width(220.dp).padding(end = 16.dp, top = 4.dp, bottom = 4.dp),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 2.dp,
+                            shadowElevation = 6.dp
+                        ) {
+                            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(stringResource(R.string.size), fontSize = 13.sp)
+                                    TextButton(onClick = { showSizeRow = false }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("✕") }
+                                }
+                                listOf(10, 14, 18, 22, 26).forEach { size ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable {
+                                            wrapSelection("<span style=\"font-size: ${size}px;\">", "</span>")
+                                            showSizeRow = false
+                                        }.padding(vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("${size}px", fontSize = size.sp)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(R.string.example), fontSize = size.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxSize()) {
+
+                        BasicTextField(
+                            value = textFieldValue,
+                            onValueChange = { textFieldValue = it },
+                            modifier = Modifier.fillMaxSize().padding(12.dp),
+                            textStyle = CodeTextStyle.merge(TextStyle(color = MaterialTheme.colorScheme.onSurface)),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            visualTransformation = HighlightTransformation(extension, findQuery, currentMatch, matches)
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                if (showFabMenu) {
+                    androidx.compose.material3.Surface(
+                        modifier = Modifier.width(190.dp),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 2.dp,
+                        shadowElevation = 8.dp
+                    ) {
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            MenuRow(stringResource(R.string.edit), if (previewMode) R.drawable.ic_edit else R.drawable.ic_visibility) {
+                                previewMode = !previewMode
+                                showFabMenu = false
+                            }
+                            MenuRow(stringResource(R.string.search), R.drawable.ic_search) {
+                                showFind = true
+                                showFabMenu = false
+                            }
+                            MenuRow(stringResource(R.string.save), R.drawable.ic_save) {
+                                saving = true
+                                scope.launch {
+                                    try { fileRepo.writeText(uri, textFieldValue.text) }
+                                    catch (e: Exception) { error = e.message }
+                                    saving = false
+                                }
+                                showFabMenu = false
+                            }
+                            MenuRow(stringResource(R.string.export), R.drawable.ic_file) {
+                                showExportDialog = true
+                                showFabMenu = false
+                            }
+                            MenuRow(stringResource(R.string.appearance), R.drawable.ic_settings) {
+                                showQuickAppearance = true
+                                showFabMenu = false
+                            }
+                        }
+                    }
+                }
+                androidx.compose.material3.FloatingActionButton(
+                    onClick = { showFabMenu = !showFabMenu },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Icon(painterResource(if (showFabMenu) R.drawable.ic_close else R.drawable.ic_menu), contentDescription = "Menu", modifier = Modifier.size(28.dp))
+                }
+            }
+            if (folderUri != null) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = drawerOpen,
+                    enter = androidx.compose.animation.fadeIn(),
+                    exit = androidx.compose.animation.fadeOut()
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)).clickable { drawerOpen = false }
+                    ) {}
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = drawerOpen,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    enter = androidx.compose.animation.slideInHorizontally(initialOffsetX = { it }),
+                    exit = androidx.compose.animation.slideOutHorizontally(targetOffsetX = { it })
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .width((LocalConfiguration.current.screenWidthDp * 0.75f).dp)
+                            .shadow(12.dp)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .clickable { }
+                    ) {
+                        Column(Modifier.fillMaxSize().padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(painterResource(R.drawable.ic_folder), contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+                                Spacer(Modifier.width(8.dp))
+                                Text(folderName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            LazyColumn {
+                                items(sidebarChildren, key = { it.uri }) { node ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable {
+                                            if (node.isDirectory) {
+                                                sidebarUri = Uri.parse(node.uri)
+                                            } else {
+                                                pendingOpenFile = node.uri to node.name
+                                                drawerOpen = false
+                                            }
+                                        }.padding(vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            painterResource(if (node.isDirectory) R.drawable.ic_folder else R.drawable.ic_file),
+                                            contentDescription = null,
+                                            tint = FileIcon.tintFor(node.name, node.isDirectory),
+                                            modifier = Modifier.padding(end = 8.dp)
+                                        )
+                                        Text(node.name)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            }
+        }
+
+    if (showFind) {
+        AlertDialog(
+            onDismissRequest = { showFind = false },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+            title = { Text(stringResource(R.string.find)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { replaceMode = false }) { Text(stringResource(R.string.find)) }
+                        TextButton(onClick = { replaceMode = true }) { Text(stringResource(R.string.replace)) }
+                    }
+                    OutlinedTextField(
+                        value = findQuery,
+                        onValueChange = { findQuery = it; currentMatch = 0 },
+                        label = { Text(stringResource(R.string.find)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                    )
+                    if (replaceMode) {
+                        OutlinedTextField(
+                            value = replaceQuery,
+                            onValueChange = { replaceQuery = it },
+                            label = { Text(stringResource(R.string.replace)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                        )
+                    }
+                    Text(stringResource(R.string.matches, matches.size), style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            if (matches.isNotEmpty()) currentMatch = (currentMatch + 1) % matches.size
+                        }) { Text(stringResource(R.string.next)) }
+                        if (replaceMode) {
+                            TextButton(onClick = {
+                                if (findQuery.isNotEmpty() && matches.isNotEmpty()) {
+                                    val i = currentMatch.coerceIn(0, matches.lastIndex)
+                                    val r = matches[i]
+                                    val newText = textFieldValue.text.replaceRange(r, replaceQuery)
+                                    textFieldValue = TextFieldValue(newText)
+                                }
+                            }) { Text(stringResource(R.string.replace_one)) }
+                            TextButton(onClick = {
+                                if (findQuery.isNotEmpty()) {
+                                    val newText = textFieldValue.text.replace(findQuery, replaceQuery, ignoreCase = true)
+                                    textFieldValue = TextFieldValue(newText)
+                                }
+                            }) { Text(stringResource(R.string.replace_all)) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFind = false }) { Text(stringResource(R.string.close)) }
+            }
+        )
+    }
+
+    if (showExportDialog) {
+        AlertDialog(
+            onDismissRequest = { showExportDialog = false },
+            title = { Text(stringResource(R.string.export)) },
+            text = {
+                Column {
+                    TextButton(onClick = { exportPdf(); showExportDialog = false }) { Text("PDF") }
+                    TextButton(onClick = { exportHtml(); showExportDialog = false }) { Text("HTML") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showExportDialog = false }) { Text(stringResource(R.string.close)) } }
+        )
+    }
+
+    if (showUnsavedDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnsavedDialog = false },
+            title = { Text(stringResource(R.string.unsaved_title)) },
+            text = { Text(stringResource(R.string.unsaved_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            fileRepo.writeText(uri, textFieldValue.text)
+                            originalText = textFieldValue.text
+                        } catch (e: Exception) { error = e.message }
+                        showUnsavedDialog = false
+                        onBack()
+                    }
+                }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnsavedDialog = false; onBack() }) { Text(stringResource(R.string.discard)) }
+            }
+        )
+    }
+
+    if (showQuickAppearance) {
+        AlertDialog(
+            onDismissRequest = { showQuickAppearance = false },
+            title = { Text(stringResource(R.string.appearance)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("auto" to "Auto", "light" to "Light", "dark" to "Dark").forEach { (mode, label) ->
+                            TextButton(onClick = {
+                                val m = if (mode == "auto") "system" else mode
+                                settingsRepo.themeMode = m
+                                ThemeManager.override.value = when (m) { "dark" -> true; "light" -> false; else -> null }
+                                AppearanceManager.themeMode.value = m
+                            }) { Text(label) }
+                        }
+                    }
+                    Text(stringResource(R.string.font_size_value_short, AppearanceManager.fontSize.value))
+                    Slider(
+                        value = AppearanceManager.fontSize.value.toFloat(),
+                        onValueChange = { AppearanceManager.fontSize.value = it.toInt() },
+                        valueRange = 12f..24f,
+                        steps = 5
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showQuickAppearance = false }) { Text(stringResource(R.string.close)) } }
+        )
+    }
+
+    if (showFullName) {
+        AlertDialog(
+            onDismissRequest = { showFullName = false },
+            title = { Text(fileName) },
+            confirmButton = { TextButton(onClick = { showFullName = false }) { Text(stringResource(R.string.close)) } }
+        )
+    }
+
+    if (showSettings) {
+        SettingsDialog(onDismiss = { showSettings = false }, settingsRepo = settingsRepo)
+    }
+}
+
+@Composable
+private fun PillButton(label: String, selected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    androidx.compose.material3.Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) { content() }
+    }
+}
+
+@Composable
+private fun VerticalDivider() {
+    androidx.compose.foundation.layout.Box(
+        Modifier.width(1.dp).height(20.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+    )
+}
+
+@Composable
+private fun MenuRow(label: String, iconRes: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, fontSize = 15.sp)
+        Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun CompactIconButton(iconRes: Int, description: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier.size(36.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(painterResource(iconRes), contentDescription = description, modifier = Modifier.size(18.dp))
+    }
+}

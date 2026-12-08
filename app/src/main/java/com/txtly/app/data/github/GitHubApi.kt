@@ -1,0 +1,80 @@
+package com.txtly.app.data.github
+
+import com.txtly.app.data.repository.SettingsRepository
+import com.txtly.app.TxtlyApplication
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class GhFile(
+    val name: String,
+    val path: String,
+    val type: String, // "file" or "dir"
+    val downloadUrl: String?,
+    val size: Long
+)
+
+data class GhResponse(
+    val code: Int,
+    val body: String,
+    val remaining: String?,
+    val limit: String?
+)
+
+object GitHubApi {
+    private const val BASE = "https://api.github.com"
+
+    fun request(path: String, token: String?): GhResponse {
+        val url = URL(BASE + path)
+        val conn = (url.openConnection() as HttpURLConnection)
+        conn.requestMethod = "GET"
+        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+        if (!token.isNullOrBlank()) conn.setRequestProperty("Authorization", "Bearer $token")
+        conn.connectTimeout = 15000
+        conn.readTimeout = 15000
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+        val remaining = conn.getHeaderField("X-RateLimit-Remaining")
+        val limit = conn.getHeaderField("X-RateLimit-Limit")
+        conn.disconnect()
+        return GhResponse(code, body, remaining, limit)
+    }
+
+    fun parseRepo(input: String): Triple<String, String, String?>? {
+        var s = input.trim()
+        if (s.isEmpty()) return null
+        if (s.startsWith("http://") || s.startsWith("https://")) {
+            s = s.substringAfter("://").substringAfter("/")
+        } else {
+            s = s.removePrefix("github.com/")
+        }
+        val parts = s.trim('/').split("/")
+        if (parts.size < 2) return null
+        val owner = parts[0]
+        val repo = parts[1]
+        var branch: String? = null
+        var path: String? = null
+        if (parts.size >= 4 && (parts[2] == "tree" || parts[2] == "blob")) {
+            branch = parts[3]
+            if (parts.size > 4) path = parts.drop(4).joinToString("/")
+        } else if (parts.size >= 3) {
+            path = parts.drop(2).joinToString("/")
+        }
+        return Triple(owner, repo, path) // branch not returned separately; encode in path? We'll handle branch via repo fetch
+    }
+
+    // We'll store branch in a simple holder by re-parsing? Instead, expose function to extract branch.
+    fun extractBranch(input: String): String? {
+        var s = input.trim()
+        if (s.startsWith("http://") || s.startsWith("https://")) {
+            s = s.substringAfter("://").substringAfter("/")
+        } else {
+            s = s.removePrefix("github.com/")
+        }
+        val parts = s.trim('/').split("/")
+        return if (parts.size >= 4 && (parts[2] == "tree" || parts[2] == "blob")) parts[3] else null
+    }
+}

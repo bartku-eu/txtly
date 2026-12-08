@@ -1,0 +1,333 @@
+package com.txtly.app.ui.screens.browser
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import com.txtly.app.R
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.txtly.app.data.model.FileNode
+import com.txtly.app.data.repository.FileRepository
+import com.txtly.app.data.repository.SettingsRepository
+import com.txtly.app.ui.screens.settings.SettingsDialog
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FileBrowserScreen(
+    treeUri: String,
+    displayName: String,
+    onBack: () -> Unit,
+    onOpenFile: (String, String) -> Unit,
+    onOpenFolder: (String, String) -> Unit
+) {
+    val context = LocalContext.current
+    val fileRepo = remember { FileRepository(context) }
+    val settingsRepo = remember { SettingsRepository(context) }
+    val scope = rememberCoroutineScope()
+    var showSettings by remember { mutableStateOf(false) }
+    val tree = Uri.parse(treeUri)
+
+    val rootDoc = remember { fileRepo.rootDocumentUri(tree) }
+    val backStack = remember { mutableStateListOf<Pair<Uri, String>>() }
+    var currentUri by remember { mutableStateOf(rootDoc) }
+    var currentName by remember { mutableStateOf(displayName) }
+    var children by remember { mutableStateOf<List<FileNode>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var showFabMenu by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reloadKey by remember { mutableStateOf(0) }
+
+    fun load() {
+        loading = true
+        error = null
+        scope.launch {
+            try {
+                children = fileRepo.listChildren(currentUri, tree)
+            } catch (e: Exception) {
+                error = e.message
+                children = emptyList()
+            }
+            loading = false
+        }
+    }
+
+    LaunchedEffect(currentUri, reloadKey) { load() }
+
+    // dialogs
+    var showCreateFile by remember { mutableStateOf(false) }
+    var showCreateFolder by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<FileNode?>(null) }
+    var deleteTarget by remember { mutableStateOf<FileNode?>(null) }
+    var moveTarget by remember { mutableStateOf<FileNode?>(null) }
+    var nameInput by remember { mutableStateOf("") }
+
+    val moveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val t = moveTarget
+        if (uri != null && t != null) {
+            scope.launch {
+                fileRepo.persistUriPermission(uri)
+                val targetParent = fileRepo.rootDocumentUri(uri)
+                fileRepo.move(Uri.parse(t.uri), currentUri, targetParent)
+                moveTarget = null
+                reloadKey++
+            }
+        } else {
+            moveTarget = null
+        }
+    }
+
+    BackHandler(enabled = backStack.isNotEmpty()) {
+        val (prevUri, prevName) = backStack.removeAt(backStack.lastIndex)
+        currentUri = prevUri
+        currentName = prevName
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(currentName, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant).statusBarsPadding(),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                navigationIcon = {
+                    IconButton(onClick = {
+                        if (backStack.isNotEmpty()) {
+                            val (prevUri, prevName) = backStack.removeAt(backStack.lastIndex)
+                            currentUri = prevUri
+                            currentName = prevName
+                        } else {
+                            onBack()
+                        }
+                    }) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = androidx.compose.ui.Modifier.size(28.dp)) }
+                },
+                actions = {}
+            )
+        },
+        floatingActionButton = {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (showFabMenu) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.new_file))
+                        FloatingActionButton(
+                            onClick = { nameInput = ""; showCreateFile = true; showFabMenu = false },
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ) {
+                            Icon(painterResource(R.drawable.ic_file), contentDescription = stringResource(R.string.new_file), modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.new_folder))
+                        FloatingActionButton(
+                            onClick = { nameInput = ""; showCreateFolder = true; showFabMenu = false },
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ) {
+                            Icon(painterResource(R.drawable.ic_folder), contentDescription = stringResource(R.string.new_folder), modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+                FloatingActionButton(
+                    onClick = { showFabMenu = !showFabMenu },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Icon(painterResource(if (showFabMenu) R.drawable.ic_close else R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(28.dp))
+                }
+            }
+        }
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { nameInput = ""; showCreateFolder = true }) { Text(stringResource(R.string.new_folder)) }
+            }
+            if (loading) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else if (error != null) {
+                Text("Error: $error", modifier = Modifier.padding(16.dp))
+            } else {
+                LazyColumn {
+                    items(children, key = { it.uri }) { node ->
+                        FileRow(
+                            node = node,
+                            onClick = {
+                                if (node.isDirectory) {
+                                    backStack.add(currentUri to currentName)
+                                    currentUri = Uri.parse(node.uri)
+                                    currentName = node.name
+                                } else {
+                                    onOpenFile(node.uri, node.name)
+                                }
+                            },
+                            onRename = { renameTarget = node; nameInput = node.name },
+                            onDelete = { deleteTarget = node },
+                            onMove = { moveTarget = node; moveLauncher.launch(null) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreateFile) {
+        NameDialog(stringResource(R.string.new_file), nameInput, { nameInput = it }, {
+            showCreateFile = false
+            scope.launch {
+                fileRepo.createFile(currentUri, nameInput.ifBlank { "untitled.txt" }, mimeTypeFor(nameInput))
+                nameInput = ""
+                reloadKey++
+            }
+        }, { showCreateFile = false; nameInput = "" })
+    }
+    if (showCreateFolder) {
+        NameDialog(stringResource(R.string.new_folder), nameInput, { nameInput = it }, {
+            showCreateFolder = false
+            scope.launch {
+                fileRepo.createDirectory(currentUri, nameInput.ifBlank { "New Folder" })
+                nameInput = ""
+                reloadKey++
+            }
+        }, { showCreateFolder = false; nameInput = "" })
+    }
+    renameTarget?.let { t ->
+        NameDialog(stringResource(R.string.rename), nameInput, { nameInput = it }, {
+            scope.launch {
+                fileRepo.rename(Uri.parse(t.uri), nameInput.ifBlank { t.name })
+                renameTarget = null
+                nameInput = ""
+                reloadKey++
+            }
+        }, { renameTarget = null; nameInput = "" })
+    }
+    deleteTarget?.let { t ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.delete)) },
+            text = { Text("Delete ${t.name}?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        fileRepo.delete(Uri.parse(t.uri))
+                        deleteTarget = null
+                        reloadKey++
+                    }
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+
+    if (showSettings) {
+        SettingsDialog(onDismiss = { showSettings = false }, settingsRepo = settingsRepo)
+    }
+}
+
+@Composable
+private fun FileRow(
+    node: FileNode,
+    onClick: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onMove: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painterResource(if (node.isDirectory) R.drawable.ic_folder else R.drawable.ic_file),
+            contentDescription = null,
+            tint = com.txtly.app.util.FileIcon.tintFor(node.name, node.isDirectory),
+            modifier = Modifier.padding(end = 12.dp)
+        )
+        Column(Modifier.weight(1f)) {
+            Text(node.name, fontWeight = FontWeight.Medium)
+            if (!node.isDirectory) {
+                Text(node.mimeType ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Box {
+            IconButton(onClick = { menuExpanded = true }) { Text("⋮") }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { menuExpanded = false; onRename() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menuExpanded = false; onDelete() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.move_to_folder)) }, onClick = { menuExpanded = false; onMove() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun NameDialog(
+    title: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { OutlinedTextField(value = value, onValueChange = onValueChange, singleLine = true) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.ok)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
+}
+
+private fun mimeTypeFor(name: String): String {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    return when (ext) {
+        "html", "htm" -> "text/html"
+        "css" -> "text/css"
+        "js" -> "application/javascript"
+        "json" -> "application/json"
+        "xml" -> "application/xml"
+        "md" -> "text/markdown"
+        else -> "text/plain"
+    }
+}
