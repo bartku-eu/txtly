@@ -317,8 +317,6 @@ fun EditorScreen(
                                         showColorRow = false
                                     })
                                 }
-                                Box(Modifier.width(1.dp).height(20.dp).background(MaterialTheme.colorScheme.outlineVariant))
-                                TextButton(onClick = { showColorRow = false }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("✕") }
                             }
                         }
                     }
@@ -331,10 +329,6 @@ fun EditorScreen(
                             shadowElevation = 6.dp
                         ) {
                             Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(stringResource(R.string.size), fontSize = 13.sp)
-                                    TextButton(onClick = { showSizeRow = false }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("✕") }
-                                }
                                 listOf(10, 14, 18, 22, 26).forEach { size ->
                                     Row(
                                         Modifier.fillMaxWidth().clickable {
