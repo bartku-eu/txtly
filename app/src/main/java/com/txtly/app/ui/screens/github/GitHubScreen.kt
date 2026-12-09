@@ -1,5 +1,6 @@
 package com.txtly.app.ui.screens.github
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,7 +71,9 @@ fun GitHubScreen(
     var input by remember { mutableStateOf(settingsRepo.githubLastRepo ?: "") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var rateText by remember { mutableStateOf("60 anonymous requests left") }
+    var rateRemaining by remember { mutableStateOf<Int?>(null) }
+    var token by remember { mutableStateOf(settingsRepo.githubToken) }
+    var refreshKey by remember { mutableStateOf(0) }
     var files by remember { mutableStateOf<List<GhFile>>(emptyList()) }
     var currentPath by remember { mutableStateOf("") }
     var currentBranch by remember { mutableStateOf<String?>(null) }
@@ -79,10 +83,8 @@ fun GitHubScreen(
     var tokenInput by remember { mutableStateOf(settingsRepo.githubToken ?: "") }
     var recentRepos by remember { mutableStateOf(settingsRepo.githubRecentRepos) }
 
-    fun updateRate(remaining: String?, limit: String?) {
-        val r = remaining ?: "?"
-        val l = limit ?: "?"
-        rateText = if (settingsRepo.githubToken.isNullOrBlank()) "$r anonymous requests left" else "$r requests left"
+    fun updateRate(remaining: String?) {
+        remaining?.toIntOrNull()?.let { rateRemaining = it }
     }
 
     fun isNetworkAvailable(): Boolean {
@@ -161,7 +163,7 @@ fun GitHubScreen(
                     FetchOutcome(isFile = false, branch = br, files = filtered, path = path, remaining = r.remaining, limit = r.limit, description = desc)
                 }
 
-                updateRate(outcome.remaining, outcome.limit)
+                updateRate(outcome.remaining)
                 if (outcome.isFile) {
                     outcome.uri?.let { u -> outcome.name?.let { n -> onOpenFile(u, n) } }
                     loading = false
@@ -203,6 +205,49 @@ fun GitHubScreen(
         fetchContents(owner, repo, branch, path ?: "")
     }
 
+    fun handleBack() {
+        when {
+            loading -> Unit
+            currentPath.isNotBlank() -> {
+                val parent = currentPath.substringBeforeLast('/', "")
+                fetchContents(currentOwner, currentRepo, currentBranch, parent)
+            }
+            files.isNotEmpty() || currentBranch != null -> {
+                files = emptyList()
+                currentPath = ""
+                currentBranch = null
+                currentOwner = ""
+                currentRepo = ""
+                error = null
+            }
+            else -> onBack()
+        }
+    }
+
+    LaunchedEffect(refreshKey, token) {
+        if (!isNetworkAvailable()) return@LaunchedEffect
+        try {
+            val res = withContext(Dispatchers.IO) { GitHubApi.request("/rate_limit", token) }
+            if (res.code in 200..299) {
+                val core = JSONObject(res.body).optJSONObject("resources")?.optJSONObject("core")
+                rateRemaining = core?.optInt("remaining", -1)?.takeIf { it >= 0 }
+                if (error == context.getString(R.string.error_invalid_token)) error = null
+            } else if (res.code == 401) {
+                error = context.getString(R.string.error_invalid_token)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    BackHandler {
+        handleBack()
+    }
+
+    val rateText = rateRemaining?.let { remaining ->
+        if (token.isNullOrBlank()) stringResource(R.string.github_requests_anonymous, remaining)
+        else stringResource(R.string.github_requests_authenticated, remaining)
+    } ?: "…"
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -210,7 +255,7 @@ fun GitHubScreen(
                 modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant).statusBarsPadding(),
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { handleBack() }) {
                         Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
                     }
                 }
@@ -228,7 +273,7 @@ fun GitHubScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = { showSignIn = true }) {
-                    Text(if (settingsRepo.githubToken.isNullOrBlank()) stringResource(R.string.sign_in) else stringResource(R.string.signed_in))
+                    Text(if (token.isNullOrBlank()) stringResource(R.string.sign_in) else stringResource(R.string.signed_in))
                 }
                 Text(rateText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -337,10 +382,22 @@ fun GitHubScreen(
                     singleLine = true
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    if (!token.isNullOrBlank()) {
+                        TextButton(onClick = {
+                            settingsRepo.githubToken = null
+                            token = null
+                            tokenInput = ""
+                            showSignIn = false
+                            refreshKey++
+                        }) { Text(stringResource(R.string.sign_out)) }
+                    }
                     TextButton(onClick = { showSignIn = false }) { Text(stringResource(R.string.cancel)) }
                     TextButton(onClick = {
-                        settingsRepo.githubToken = tokenInput.takeIf { it.isNotBlank() }
+                        val newToken = tokenInput.takeIf { it.isNotBlank() }
+                        settingsRepo.githubToken = newToken
+                        token = newToken
                         showSignIn = false
+                        refreshKey++
                     }) { Text(stringResource(R.string.sign_in)) }
                 }
             }

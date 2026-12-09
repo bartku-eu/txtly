@@ -99,4 +99,8 @@
     <string name="build_line">Build %1$s · %2$s</string>
     <string name="add_to_favorites">Add to favorites</string>
     <string name="remove_from_favorites">Remove from favorites</string>
+    <string name="github_requests_anonymous">%1$d anonymous requests left</string>
+    <string name="github_requests_authenticated">%1$d requests left</string>
+    <string name="sign_out">Sign out</string>
+    <string name="error_invalid_token">Invalid token (401). Check your token or sign in again.</string>
 </resources>
