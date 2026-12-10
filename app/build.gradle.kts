@@ -88,6 +88,8 @@ dependencies {
 
     implementation("com.google.code.gson:gson:2.11.0")
 
+    implementation("ru.noties:jlatexmath-android:0.2.0")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

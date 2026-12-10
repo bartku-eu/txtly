@@ -1,30 +1,48 @@
 package com.txtly.app.ui.screens.editor
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.txtly.app.ui.theme.AppearanceManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.txtly.app.R
+import com.txtly.app.ui.theme.AppearanceManager
+
+private val DiagramFont = FontFamily(Font(R.font.dejavu_sans_mono))
 
 @Composable
 fun MarkdownPreview(text: String, modifier: Modifier = Modifier) {
@@ -42,8 +60,14 @@ fun MarkdownPreview(text: String, modifier: Modifier = Modifier) {
                         3 -> 19.sp
                         else -> 17.sp
                     }
+                    val inline = rememberInline(
+                        text = block.text,
+                        fontSize = size,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     Text(
-                        inline(block.text),
+                        inline.annotated,
+                        inlineContent = inline.content,
                         style = MaterialTheme.typography.headlineSmall.copy(fontSize = size),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -54,34 +78,163 @@ fun MarkdownPreview(text: String, modifier: Modifier = Modifier) {
                     }
                 }
                 is MdBlock.Paragraph -> {
-                    Text(inline(block.text), style = MaterialTheme.typography.bodyLarge.copy(fontSize = AppearanceManager.fontSize.value.sp), color = MaterialTheme.colorScheme.onSurface)
+                    val fontSize = AppearanceManager.fontSize.value.sp
+                    val inline = rememberInline(
+                        text = block.text,
+                        fontSize = fontSize,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        inline.annotated,
+                        inlineContent = inline.content,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
                 is MdBlock.Bullet -> {
+                    val fontSize = AppearanceManager.fontSize.value.sp
+                    val inline = rememberInline(
+                        text = block.text,
+                        fontSize = fontSize,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     Row {
                         Text("•  ", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                        Text(inline(block.text), style = MaterialTheme.typography.bodyLarge.copy(fontSize = AppearanceManager.fontSize.value.sp), color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            inline.annotated,
+                            inlineContent = inline.content,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
                 is MdBlock.Numbered -> {
+                    val fontSize = AppearanceManager.fontSize.value.sp
+                    val inline = rememberInline(
+                        text = block.text,
+                        fontSize = fontSize,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     Row {
                         Text("${block.number}.  ", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                        Text(inline(block.text), style = MaterialTheme.typography.bodyLarge.copy(fontSize = AppearanceManager.fontSize.value.sp), color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            inline.annotated,
+                            inlineContent = inline.content,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
-                is MdBlock.CodeBlock -> {
-                    Text(
-                        block.text,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        lineHeight = if (AppearanceManager.fixDiagrams.value) 18.sp else 20.sp,
-                        letterSpacing = if (AppearanceManager.fixDiagrams.value) 0.sp else 0.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(8.dp)
-                    )
-                }
+                is MdBlock.CodeBlock -> CodeBlockView(block.text)
+                is MdBlock.MathBlock -> MathBlockView(block.latex)
                 is MdBlock.Spacer -> Spacer(Modifier.height(4.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun CodeBlockView(code: String) {
+    val color = MaterialTheme.colorScheme.onSurface
+    if (AppearanceManager.fixDiagrams.value) {
+        // Diagrams must never wrap and every glyph must share the same advance width,
+        // hence the bundled monospace font with full box-drawing/arrow coverage.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(8.dp)
+        ) {
+            Text(
+                code,
+                fontFamily = DiagramFont,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                softWrap = false,
+                color = color
+            )
+        }
+    } else {
+        Text(
+            code,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+            color = color,
+            modifier = Modifier.padding(8.dp)
+        )
+    }
+}
+
+@Composable
+private fun MathBlockView(latex: String) {
+    val density = LocalDensity.current
+    val color = MaterialTheme.colorScheme.onSurface
+    val fontSize = (AppearanceManager.fontSize.value + 2).sp
+    val sizePx = with(density) { fontSize.toPx() }
+    val argb = color.toArgb()
+    val bitmap = remember(latex, sizePx, argb) { LatexRenderer.render(latex, sizePx, argb) }
+
+    if (bitmap != null) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+        ) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = latex,
+                modifier = Modifier.padding(vertical = 6.dp)
+            )
+        }
+    } else {
+        Text(
+            "\$\$" + latex + "\$\$",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+private data class InlineRender(
+    val annotated: AnnotatedString,
+    val content: Map<String, InlineTextContent>
+)
+
+@Composable
+private fun rememberInline(text: String, fontSize: TextUnit, color: Color): InlineRender {
+    val density = LocalDensity.current
+    val sizePx = with(density) { fontSize.toPx() }
+    val argb = color.toArgb()
+    val mathEnabled = AppearanceManager.renderMath.value
+    val densityScale = density.density
+    val fontScale = density.fontScale
+
+    return remember(text, sizePx, argb, mathEnabled, densityScale, fontScale) {
+        val builder = AnnotatedString.Builder()
+        val content = linkedMapOf<String, InlineTextContent>()
+        val spPerPx = 1f / (densityScale * fontScale)
+        builder.appendRich(text, mathEnabled) { latex ->
+            val bitmap = LatexRenderer.render(latex, sizePx, argb) ?: return@appendRich false
+            val id = "math_${content.size}"
+            content[id] = InlineTextContent(
+                Placeholder(
+                    width = (bitmap.width * spPerPx).sp,
+                    height = (bitmap.height * spPerPx).sp,
+                    placeholderVerticalAlign = PlaceholderVerticalAlign.Center
+                )
+            ) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = latex,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            builder.appendInlineContent(id, latex)
+            true
+        }
+        InlineRender(builder.toAnnotatedString(), content)
     }
 }
 
@@ -91,12 +244,13 @@ private sealed class MdBlock {
     data class Bullet(val text: String) : MdBlock()
     data class Numbered(val number: Int, val text: String) : MdBlock()
     data class CodeBlock(val text: String) : MdBlock()
+    data class MathBlock(val latex: String) : MdBlock()
     object Spacer : MdBlock()
 }
 
 @Composable
 private fun rememberBlocks(text: String): List<MdBlock> {
-    return androidx.compose.runtime.remember(text) { parseMarkdown(text) }
+    return remember(text) { parseMarkdown(text) }
 }
 
 private fun parseMarkdown(text: String): List<MdBlock> {
@@ -131,6 +285,38 @@ private fun parseMarkdown(text: String): List<MdBlock> {
             i++
             continue
         }
+        // display math block: $$ ... $$ (may span multiple lines)
+        if (trimmed.startsWith("$$")) {
+            flushPara()
+            val math = StringBuilder()
+            var closed = false
+            val rest = trimmed.removePrefix("$$")
+            if (rest.contains("$$")) {
+                math.append(rest.substringBefore("$$"))
+                closed = true
+                i++
+            } else {
+                if (rest.isNotBlank()) math.append(rest).append('\n')
+                i++
+                while (i < lines.size) {
+                    val idx = lines[i].indexOf("$$")
+                    if (idx != -1) {
+                        math.append(lines[i].substring(0, idx))
+                        closed = true
+                        i++
+                        break
+                    }
+                    math.append(lines[i]).append('\n')
+                    i++
+                }
+            }
+            val formula = math.toString().trim()
+            when {
+                closed && formula.isNotEmpty() -> blocks.add(MdBlock.MathBlock(formula))
+                formula.isNotEmpty() -> blocks.add(MdBlock.Paragraph("$$" + formula))
+            }
+            continue
+        }
         // heading
         val headingMatch = Regex("^(#{1,6})\\s+(.*)$").find(trimmed)
         if (headingMatch != null) {
@@ -161,10 +347,36 @@ private fun parseMarkdown(text: String): List<MdBlock> {
     return blocks
 }
 
-private fun AnnotatedString.Builder.appendInline(text: String) {
+private fun AnnotatedString.Builder.appendRich(
+    text: String,
+    mathEnabled: Boolean,
+    appendMath: (String) -> Boolean
+) {
     var i = 0
     val n = text.length
     while (i < n) {
+        // Escaped dollar: \$ renders as a literal $.
+        if (text[i] == '\\' && i + 1 < n && text[i + 1] == '$') {
+            append('$')
+            i += 2
+            continue
+        }
+        if (mathEnabled && text[i] == '$') {
+            val block = text.startsWith("$$", i)
+            val delim = if (block) "$$" else "$"
+            val contentStart = i + delim.length
+            val end = text.indexOf(delim, contentStart)
+            if (end != -1 && isMathCandidate(text, i, end, delim)) {
+                val latex = text.substring(contentStart, end).trim()
+                if (latex.isNotEmpty() && appendMath(latex)) {
+                    i = end + delim.length
+                    continue
+                }
+            }
+            append(text[i])
+            i++
+            continue
+        }
         if (text.startsWith("<span", i)) {
             val styleEnd = text.indexOf(">", i)
             val closeTag = text.indexOf("</span>", i)
@@ -175,8 +387,8 @@ private fun AnnotatedString.Builder.appendInline(text: String) {
                 val inner = text.substring(styleEnd + 1, closeTag)
                 withStyle(SpanStyle(
                     color = colorHex?.let { parseColor(it) } ?: Color.Unspecified,
-                    fontSize = sizePx?.sp ?: androidx.compose.ui.unit.TextUnit.Unspecified
-                )) { appendInline(inner) }
+                    fontSize = sizePx?.sp ?: TextUnit.Unspecified
+                )) { appendRich(inner, mathEnabled, appendMath) }
                 i = closeTag + "</span>".length
                 continue
             }
@@ -184,8 +396,12 @@ private fun AnnotatedString.Builder.appendInline(text: String) {
         if (text.startsWith("<u>", i) || text.startsWith("<u ", i)) {
             val closeTag = text.indexOf("</u>", i)
             if (closeTag != -1) {
-                withStyle(SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)) {
-                    appendInline(text.substring(i + text.substring(i).indexOf('>') + 1, closeTag))
+                withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
+                    appendRich(
+                        text.substring(i + text.substring(i).indexOf('>') + 1, closeTag),
+                        mathEnabled,
+                        appendMath
+                    )
                 }
                 i = closeTag + "</u>".length
                 continue
@@ -194,7 +410,9 @@ private fun AnnotatedString.Builder.appendInline(text: String) {
         if (text.startsWith("**", i)) {
             val end = text.indexOf("**", i + 2)
             if (end != -1) {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { appendInline(text.substring(i + 2, end)) }
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                    appendRich(text.substring(i + 2, end), mathEnabled, appendMath)
+                }
                 i = end + 2
                 continue
             }
@@ -209,18 +427,12 @@ private fun AnnotatedString.Builder.appendInline(text: String) {
                 continue
             }
         }
-        if (text[i] == '$' && AppearanceManager.renderMath.value) {
-            val end = text.indexOf('$', i + 1)
-            if (end != -1) {
-                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(text.substring(i + 1, end)) }
-                i = end + 1
-                continue
-            }
-        }
         if (text[i] == '*' && (i == 0 || text[i - 1] != '*')) {
             val end = text.indexOf('*', i + 1)
             if (end != -1) {
-                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { appendInline(text.substring(i + 1, end)) }
+                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                    appendRich(text.substring(i + 1, end), mathEnabled, appendMath)
+                }
                 i = end + 1
                 continue
             }
@@ -230,7 +442,22 @@ private fun AnnotatedString.Builder.appendInline(text: String) {
     }
 }
 
-private fun inline(text: String): AnnotatedString = buildAnnotatedString { appendInline(text) }
+/**
+ * Decides whether a pair of `$` delimiters really wraps math.
+ * Follows the Pandoc rules closely enough to keep prices such as `$5 i $10` intact.
+ */
+private fun isMathCandidate(text: String, start: Int, end: Int, delim: String): Boolean {
+    val contentStart = start + delim.length
+    if (contentStart >= end) return false
+    val first = text[contentStart]
+    val last = text[end - 1]
+    if (first.isWhitespace() || last.isWhitespace()) return false
+    if (delim == "$") {
+        val afterClosing = text.getOrNull(end + 1)
+        if (afterClosing != null && afterClosing.isDigit()) return false
+    }
+    return true
+}
 
 private fun parseColor(hex: String): Color {
     return try {
