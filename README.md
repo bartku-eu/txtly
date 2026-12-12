@@ -1,6 +1,6 @@
 # Txtly
 
-**Alpha · Build 261210002**
+**Alpha · Build 261212001**
 
 A lightweight text and source code editor for Android, built with Kotlin and Jetpack Compose.
 
@@ -37,10 +37,10 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 
 ## Versioning
 - Build ID format: `YYMMDDNNN`
-- Current build: `261210002`
+- Current build: `261212001`
 - Current phase: `Alpha`
 - Build state: `build-state.json`
-- Android `versionName`: `Alpha-261210002`
+- Android `versionName`: `Alpha-261212001`
 
 ## Documentation
 - [Release lifecycle](docs/Release.md)
