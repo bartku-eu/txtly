@@ -111,4 +111,13 @@
     <string name="save_failed_title">Cannot save</string>
     <string name="save_failed_message">This file cannot be written. You can save your changes as a copy in a new location.</string>
     <string name="error_no_access">No permission to open this file. Open it with “Open file”.</string>
+    <string name="read_only_title">Read-only file</string>
+    <string name="read_only_message">This file was opened read-only. To save changes to the original, allow Txtly access to all files. For cloud files use “Save as…”.</string>
+    <string name="allow_access">Allow</string>
+    <string name="access_not_possible">Saving over the original is not possible on this device. Use “Save as…”.</string>
+    <string name="file_access">File access</string>
+    <string name="file_access_full">Full access — can save over originals</string>
+    <string name="file_access_read_only">Read-only — saving needs permission</string>
+    <string name="manage_access">Manage access</string>
+    <string name="read_only_message_provider">This file cannot be written in place (for example a cloud document). Save your changes as a copy.</string>
 </resources>

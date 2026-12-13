@@ -1,9 +1,10 @@
 package com.txtly.app.ui.screens.settings
 
+import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
-
-import android.app.Activity
+import android.os.Build
 import com.txtly.app.TxtlyApplication
 
 import androidx.compose.foundation.background
@@ -33,9 +34,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +59,10 @@ import com.txtly.app.R
 import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.theme.AppearanceManager
 import com.txtly.app.ui.theme.ThemeManager
+import com.txtly.app.util.StorageAccess
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,6 +77,35 @@ fun SettingsScreen(onBack: () -> Unit) {
     var language by remember { mutableStateOf(repo.language) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var hasAccess by remember { mutableStateOf(StorageAccess.hasAccess(context)) }
+
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { hasAccess = StorageAccess.hasAccess(context) }
+
+    fun requestAccess() {
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                if (!StorageAccess.openAllFilesSettings(context)) {
+                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.access_not_possible)) }
+                }
+            }
+            Build.VERSION.SDK_INT <= Build.VERSION_CODES.P ->
+                storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            else -> scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.access_not_possible)) }
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasAccess = StorageAccess.hasAccess(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Scaffold(
         topBar = {
@@ -125,6 +163,16 @@ fun SettingsScreen(onBack: () -> Unit) {
                         label = { Text(label) }
                     )
                 }
+            }
+            Text(stringResource(R.string.file_access), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(if (hasAccess) R.string.file_access_full else R.string.file_access_read_only),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { requestAccess() }) { Text(stringResource(R.string.manage_access)) }
             }
             Text(stringResource(R.string.reader), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

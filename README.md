@@ -1,6 +1,6 @@
 # Txtly
 
-**Alpha · Build 261213002**
+**Alpha · Build 261213003**
 
 A lightweight text and source code editor for Android, built with Kotlin and Jetpack Compose.
 
@@ -11,6 +11,7 @@ A lightweight text and source code editor for Android, built with Kotlin and Jet
 - Folder tree navigation and sidebar
 - Create, rename, move and delete files and folders
 - Save, Save as (copy) and unsaved-changes prompt for every file
+- Optional “All files access” to save over files opened from other apps
 - Markdown preview with syntax highlighting
 - Diagram-friendly code blocks (fixed-width box drawing, horizontal scroll)
 - Offline LaTeX math rendering in the Markdown preview
@@ -39,10 +40,10 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 
 ## Versioning
 - Build ID format: `YYMMDDNNN`
-- Current build: `261213002`
+- Current build: `261213003`
 - Current phase: `Alpha`
 - Build state: `build-state.json`
-- Android `versionName`: `Alpha-261213002`
+- Android `versionName`: `Alpha-261213003`
 
 ## Documentation
 - [Release lifecycle](docs/Release.md)

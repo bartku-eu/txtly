@@ -111,4 +111,13 @@
     <string name="save_failed_title">Nie można zapisać</string>
     <string name="save_failed_message">Tego pliku nie można zapisać. Możesz zapisać zmiany jako kopię w nowej lokalizacji.</string>
     <string name="error_no_access">Brak uprawnień do otwarcia pliku. Otwórz go przez „Otwórz plik”.</string>
+    <string name="read_only_title">Plik tylko do odczytu</string>
+    <string name="read_only_message">Ten plik otwarto tylko do odczytu. Aby zapisywać w nim zmiany, zezwól txtly na dostęp do wszystkich plików. Dla plików z chmury użyj „Zapisz jako…”.</string>
+    <string name="allow_access">Zezwól</string>
+    <string name="access_not_possible">Na tym urządzeniu nie można zapisać oryginału. Użyj „Zapisz jako…”.</string>
+    <string name="file_access">Dostęp do plików</string>
+    <string name="file_access_full">Pełny dostęp — zapis do oryginału</string>
+    <string name="file_access_read_only">Tylko odczyt — zapis wymaga zgody</string>
+    <string name="manage_access">Zarządzaj dostępem</string>
+    <string name="read_only_message_provider">Tego pliku nie można zapisać w oryginale (np. dokument w chmurze). Zapisz zmiany jako kopię.</string>
 </resources>

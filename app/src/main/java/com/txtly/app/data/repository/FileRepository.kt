@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import com.txtly.app.TxtlyApplication
 import com.txtly.app.data.model.FileNode
+import com.txtly.app.util.StorageAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -69,28 +70,60 @@ class FileRepository(private val context: Context = TxtlyApplication.instance) {
     }
 
     suspend fun readText(uri: Uri, maxBytes: Long = 50L * 1024 * 1024): String = withContext(Dispatchers.IO) {
-        val sb = StringBuilder()
-        resolver.openInputStream(uri)?.use { input ->
-            val reader = input.bufferedReader(Charsets.UTF_8)
-            val buffer = CharArray(8192)
-            var total = 0L
-            var read: Int
-            while (reader.read(buffer).also { read = it } != -1) {
-                if (total + read > maxBytes) {
-                    sb.append(buffer, 0, (maxBytes - total).toInt().coerceAtLeast(0))
-                    break
-                }
-                sb.append(buffer, 0, read)
-                total += read
+        try {
+            resolver.openInputStream(uri)?.use { input -> readStream(input, maxBytes) }
+                ?: throw java.io.FileNotFoundException(uri.toString())
+        } catch (e: Exception) {
+            val file = StorageAccess.resolveFile(context, uri)
+            if (file != null && StorageAccess.hasAccess(context) && file.isFile) {
+                file.inputStream().use { input -> readStream(input, maxBytes) }
+            } else {
+                throw e
             }
         }
-        sb.toString()
+    }
+
+    private fun readStream(input: java.io.InputStream, maxBytes: Long): String {
+        val sb = StringBuilder()
+        val reader = input.bufferedReader(Charsets.UTF_8)
+        val buffer = CharArray(8192)
+        var total = 0L
+        var read: Int
+        while (reader.read(buffer).also { read = it } != -1) {
+            if (total + read > maxBytes) {
+                sb.append(buffer, 0, (maxBytes - total).toInt().coerceAtLeast(0))
+                break
+            }
+            sb.append(buffer, 0, read)
+            total += read
+        }
+        return sb.toString()
     }
 
     suspend fun writeText(uri: Uri, content: String) = withContext(Dispatchers.IO) {
-        resolver.openOutputStream(uri, "wt")?.use { out ->
-            out.write(content.toByteArray(Charsets.UTF_8))
-        } ?: throw IllegalStateException("Cannot open output stream")
+        try {
+            resolver.openOutputStream(uri, "wt")?.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+            } ?: throw IllegalStateException("Cannot open output stream")
+        } catch (e: Exception) {
+            // A read-only content grant can still be overridden by "All files access".
+            val file = StorageAccess.resolveFile(context, uri)
+            if (file != null && StorageAccess.hasAccess(context)) {
+                StorageAccess.writeText(file, content)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    /** Real write capability of [uri], including the direct-path fallback. */
+    suspend fun canWrite(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
+            resolver.openFileDescriptor(uri, "rw")?.use { return@withContext true }
+        } catch (_: Exception) {
+        }
+        val file = StorageAccess.resolveFile(context, uri)
+        file != null && StorageAccess.hasAccess(context) && file.exists() && file.canWrite()
     }
 
     suspend fun createFile(parentDocUri: Uri, name: String, mimeType: String = "text/plain"): Uri? =

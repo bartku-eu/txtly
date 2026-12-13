@@ -54,6 +54,10 @@ class SettingsRepository(context: Context = TxtlyApplication.instance) {
     var renderMath: Boolean
         get() = prefs.getBoolean("render_math", true)
         set(value) { prefs.edit().putBoolean("render_math", value).apply() }
+
+    var allFilesPromptShown: Boolean
+        get() = prefs.getBoolean("all_files_prompt_shown", false)
+        set(value) { prefs.edit().putBoolean("all_files_prompt_shown", value).apply() }
     var githubRecentRepos: List<String>
         get() = prefs.getStringSet("github_recent_repos", emptySet())?.toList() ?: emptyList()
         set(value) { prefs.edit().putStringSet("github_recent_repos", value.toSet()).apply() }

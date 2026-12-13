@@ -1,6 +1,8 @@
 package com.txtly.app.ui.screens.editor
 
+import android.Manifest
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -57,6 +59,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +82,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.txtly.app.R
 import com.txtly.app.data.model.FileNode
 import com.txtly.app.data.repository.FavoritesRepository
@@ -92,6 +98,7 @@ import com.txtly.app.ui.theme.ThemeManager
 import com.txtly.app.ui.screens.settings.SettingsDialog
 import com.txtly.app.util.ExportUtils
 import com.txtly.app.util.FileIcon
+import com.txtly.app.util.StorageAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -117,7 +124,8 @@ fun EditorScreen(
 
     var currentUri by remember { mutableStateOf(fileUri) }
     var currentName by remember { mutableStateOf(fileName) }
-    var readOnlyState by remember { mutableStateOf(readOnly) }
+    var writable by remember { mutableStateOf(!readOnly) }
+    var hasAccess by remember { mutableStateOf(StorageAccess.hasAccess(context)) }
     var exitAfterSaveAs by remember { mutableStateOf(false) }
     var showReadOnlyDialog by remember { mutableStateOf(false) }
     var readOnlyThenExit by remember { mutableStateOf(false) }
@@ -155,6 +163,43 @@ fun EditorScreen(
 
     val uri = Uri.parse(currentUri)
 
+    fun refreshWritable() {
+        scope.launch { writable = fileRepo.canWrite(uri) }
+    }
+
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasAccess = StorageAccess.hasAccess(context)
+        if (granted) refreshWritable()
+    }
+
+    fun requestFileAccess() {
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                if (!StorageAccess.openAllFilesSettings(context)) {
+                    Toast.makeText(context, context.getString(R.string.access_not_possible), Toast.LENGTH_SHORT).show()
+                }
+            }
+            Build.VERSION.SDK_INT <= Build.VERSION_CODES.P -> {
+                storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+            else -> Toast.makeText(context, context.getString(R.string.access_not_possible), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, currentUri) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasAccess = StorageAccess.hasAccess(context)
+                refreshWritable()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val matches = remember(findQuery, textFieldValue.text) {
         if (findQuery.isEmpty()) emptyList()
         else {
@@ -185,6 +230,15 @@ fun EditorScreen(
             recentRepo.remove(currentUri)
         }
         loading = false
+        refreshWritable()
+    }
+
+    LaunchedEffect(writable, hasAccess, external) {
+        if (external && !writable && !hasAccess && StorageAccess.canRequestAccess() && !settingsRepo.allFilesPromptShown) {
+            settingsRepo.allFilesPromptShown = true
+            readOnlyThenExit = false
+            showReadOnlyDialog = true
+        }
     }
 
     var sidebarUri by remember { mutableStateOf(folderUri?.let { Uri.parse(it) }?.let { fileRepo.rootDocumentUri(it) }) }
@@ -242,7 +296,7 @@ fun EditorScreen(
             val saved = try {
                 fileRepo.writeText(uri, textFieldValue.text)
                 originalText = textFieldValue.text
-                readOnlyState = false
+                writable = true
                 true
             } catch (e: Exception) {
                 false
@@ -275,7 +329,7 @@ fun EditorScreen(
                 fileRepo.persistUriPermission(target, read = true, write = true)
                 currentUri = target.toString()
                 currentName = fileRepo.displayName(target) ?: currentName
-                readOnlyState = false
+                writable = true
                 originalText = textFieldValue.text
                 recentRepo.add(RecentFile(target.toString(), currentName, false))
                 true
@@ -321,13 +375,18 @@ fun EditorScreen(
                 Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp))
             }
             Text(currentName, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = 20.sp, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
-            if (readOnlyState) {
-                Icon(
-                    painterResource(R.drawable.ic_lock),
-                    contentDescription = stringResource(R.string.read_only),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
+            if (!writable) {
+                IconButton(onClick = {
+                    readOnlyThenExit = false
+                    showReadOnlyDialog = true
+                }) {
+                    Icon(
+                        painterResource(R.drawable.ic_lock),
+                        contentDescription = stringResource(R.string.read_only),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
             if (folderUri != null) {
                 IconButton(onClick = { drawerOpen = !drawerOpen }) {
@@ -665,14 +724,29 @@ fun EditorScreen(
 
     if (showReadOnlyDialog) {
         AlertDialog(
-            onDismissRequest = { showReadOnlyDialog = false },
-            title = { Text(stringResource(R.string.save_failed_title)) },
-            text = { Text(stringResource(R.string.save_failed_message)) },
+            onDismissRequest = { showReadOnlyDialog = false; readOnlyThenExit = false },
+            title = { Text(stringResource(R.string.read_only_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (!hasAccess && StorageAccess.canRequestAccess()) R.string.read_only_message
+                        else R.string.read_only_message_provider
+                    )
+                )
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    showReadOnlyDialog = false
-                    saveAs(thenExit = readOnlyThenExit)
-                }) { Text(stringResource(R.string.save_as)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!hasAccess && StorageAccess.canRequestAccess()) {
+                        TextButton(onClick = {
+                            showReadOnlyDialog = false
+                            requestFileAccess()
+                        }) { Text(stringResource(R.string.allow_access)) }
+                    }
+                    TextButton(onClick = {
+                        showReadOnlyDialog = false
+                        saveAs(thenExit = readOnlyThenExit)
+                    }) { Text(stringResource(R.string.save_as)) }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { showReadOnlyDialog = false; readOnlyThenExit = false }) { Text(stringResource(R.string.cancel)) }
