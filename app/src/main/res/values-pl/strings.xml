@@ -103,4 +103,12 @@
     <string name="github_requests_authenticated">%1$d zapytań</string>
     <string name="sign_out">Wyloguj się</string>
     <string name="error_invalid_token">Nieprawidłowy token (401). Sprawdź token lub zaloguj się ponownie.</string>
+    <string name="save_as">Zapisz jako…</string>
+    <string name="read_only">Plik tylko do odczytu</string>
+    <string name="saved">Zapisano</string>
+    <string name="saved_copy">Zapisano kopię</string>
+    <string name="save_failed">Nie udało się zapisać pliku</string>
+    <string name="save_failed_title">Nie można zapisać</string>
+    <string name="save_failed_message">Tego pliku nie można zapisać. Możesz zapisać zmiany jako kopię w nowej lokalizacji.</string>
+    <string name="error_no_access">Brak uprawnień do otwarcia pliku. Otwórz go przez „Otwórz plik”.</string>
 </resources>

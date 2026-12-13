@@ -1,7 +1,10 @@
 package com.txtly.app.ui.screens.editor
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -99,6 +102,8 @@ fun EditorScreen(
     fileUri: String,
     fileName: String,
     folderUri: String? = null,
+    external: Boolean = false,
+    readOnly: Boolean = false,
     onBack: () -> Unit,
     onOpenFile: (String, String, String?) -> Unit = { _, _, _ -> }
 ) {
@@ -110,7 +115,13 @@ fun EditorScreen(
     val settingsRepo = remember { SettingsRepository(context) }
     val scope = rememberCoroutineScope()
 
-    val extension = fileName.substringAfterLast('.', "").lowercase()
+    var currentUri by remember { mutableStateOf(fileUri) }
+    var currentName by remember { mutableStateOf(fileName) }
+    var readOnlyState by remember { mutableStateOf(readOnly) }
+    var exitAfterSaveAs by remember { mutableStateOf(false) }
+    var showReadOnlyDialog by remember { mutableStateOf(false) }
+    var readOnlyThenExit by remember { mutableStateOf(false) }
+    val extension = currentName.substringAfterLast('.', "").lowercase()
     val folderName = folderUri?.let { runCatching { fileRepo.displayName(Uri.parse(it)) }.getOrNull() } ?: "Folder"
     var textFieldValue by remember { mutableStateOf(TextFieldValue("")) }
     var loading by remember { mutableStateOf(true) }
@@ -123,7 +134,7 @@ fun EditorScreen(
     var currentMatch by remember { mutableStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
-    var previewMode by remember { mutableStateOf(extension == "md") }
+    var previewMode by remember(currentName) { mutableStateOf(extension == "md") }
     var titleOverflow by remember { mutableStateOf(false) }
     var showFullName by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -142,7 +153,7 @@ fun EditorScreen(
     LaunchedEffect(drawerOpen) { if (drawerOpen) drawerState.open() else drawerState.close() }
     LaunchedEffect(drawerState.currentValue) { drawerOpen = drawerState.isOpen }
 
-    val uri = Uri.parse(fileUri)
+    val uri = Uri.parse(currentUri)
 
     val matches = remember(findQuery, textFieldValue.text) {
         if (findQuery.isEmpty()) emptyList()
@@ -159,15 +170,19 @@ fun EditorScreen(
         }
     }
 
-    LaunchedEffect(fileUri) {
+    var loadToken by remember { mutableStateOf(0) }
+    LaunchedEffect(loadToken) {
         loading = true
         try {
             val content = fileRepo.readText(uri)
             textFieldValue = TextFieldValue(content)
             originalText = content
-            recentRepo.add(com.txtly.app.data.model.RecentFile(fileUri, fileName, false))
+            if (!external || fileRepo.isPersistedUri(uri)) {
+                recentRepo.add(RecentFile(currentUri, currentName, false))
+            }
         } catch (e: Exception) {
-            error = e.message
+            error = if (e is SecurityException) context.getString(R.string.error_no_access) else e.message
+            recentRepo.remove(currentUri)
         }
         loading = false
     }
@@ -194,7 +209,7 @@ fun EditorScreen(
     fun exportPdf() {
         scope.launch {
             try {
-                val file = withContext(Dispatchers.IO) { ExportUtils.writePdf(context, textFieldValue.text, fileName) }
+                val file = withContext(Dispatchers.IO) { ExportUtils.writePdf(context, textFieldValue.text, currentName) }
                 ExportUtils.share(context, file, "application/pdf")
             } catch (e: Exception) { error = e.message }
         }
@@ -202,7 +217,7 @@ fun EditorScreen(
     fun exportHtml() {
         scope.launch {
             try {
-                val file = withContext(Dispatchers.IO) { ExportUtils.writeHtml(context, textFieldValue.text, fileName) }
+                val file = withContext(Dispatchers.IO) { ExportUtils.writeHtml(context, textFieldValue.text, currentName) }
                 ExportUtils.share(context, file, "text/html")
             } catch (e: Exception) { error = e.message }
         }
@@ -217,9 +232,74 @@ fun EditorScreen(
         textFieldValue = TextFieldValue(newText)
     }
 
+    fun notify(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    fun saveCurrent(thenExit: Boolean) {
+        scope.launch {
+            saving = true
+            val saved = try {
+                fileRepo.writeText(uri, textFieldValue.text)
+                originalText = textFieldValue.text
+                readOnlyState = false
+                true
+            } catch (e: Exception) {
+                false
+            }
+            saving = false
+            if (saved) {
+                notify(context.getString(R.string.saved))
+                if (thenExit) onBack()
+            } else {
+                if (thenExit) showUnsavedDialog = false
+                readOnlyThenExit = thenExit
+                showReadOnlyDialog = true
+            }
+        }
+    }
+
+    val saveAsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { target ->
+        val thenExit = exitAfterSaveAs
+        exitAfterSaveAs = false
+        if (target == null) {
+            if (thenExit) showUnsavedDialog = true
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            saving = true
+            val saved = try {
+                fileRepo.writeText(target, textFieldValue.text)
+                fileRepo.persistUriPermission(target, read = true, write = true)
+                currentUri = target.toString()
+                currentName = fileRepo.displayName(target) ?: currentName
+                readOnlyState = false
+                originalText = textFieldValue.text
+                recentRepo.add(RecentFile(target.toString(), currentName, false))
+                true
+            } catch (e: Exception) {
+                false
+            }
+            saving = false
+            if (saved) {
+                notify(context.getString(R.string.saved_copy))
+                if (thenExit) onBack()
+            } else {
+                notify(context.getString(R.string.save_failed))
+            }
+        }
+    }
+
+    fun saveAs(thenExit: Boolean) {
+        exitAfterSaveAs = thenExit
+        saveAsLauncher.launch(currentName)
+    }
+
     val hasUnsavedChanges = originalText != null && textFieldValue.text != originalText
 
-    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showSettings && !showQuickAppearance && !showFabMenu) {
+    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showSettings && !showQuickAppearance && !showFabMenu && !showUnsavedDialog && !showReadOnlyDialog) {
         showUnsavedDialog = true
     }
 
@@ -240,7 +320,15 @@ fun EditorScreen(
             IconButton(onClick = { if (hasUnsavedChanges) showUnsavedDialog = true else onBack() }) {
                 Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp))
             }
-            Text(fileName, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = 20.sp, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+            Text(currentName, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = 20.sp, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+            if (readOnlyState) {
+                Icon(
+                    painterResource(R.drawable.ic_lock),
+                    contentDescription = stringResource(R.string.read_only),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             if (folderUri != null) {
                 IconButton(onClick = { drawerOpen = !drawerOpen }) {
                     Icon(painterResource(R.drawable.ic_folder_outline), contentDescription = stringResource(R.string.sidebar), tint = MaterialTheme.colorScheme.onSurface)
@@ -386,13 +474,12 @@ fun EditorScreen(
                                 showFabMenu = false
                             }
                             MenuRow(stringResource(R.string.save), R.drawable.ic_save) {
-                                saving = true
-                                scope.launch {
-                                    try { fileRepo.writeText(uri, textFieldValue.text) }
-                                    catch (e: Exception) { error = e.message }
-                                    saving = false
-                                }
                                 showFabMenu = false
+                                saveCurrent(thenExit = false)
+                            }
+                            MenuRow(stringResource(R.string.save_as), R.drawable.ic_save) {
+                                showFabMenu = false
+                                saveAs(thenExit = false)
                             }
                             MenuRow(stringResource(R.string.export), R.drawable.ic_file) {
                                 showExportDialog = true
@@ -402,9 +489,10 @@ fun EditorScreen(
                                 showQuickAppearance = true
                                 showFabMenu = false
                             }
-                            val isFav = favoritesRepo.isFavorite(fileUri)
+                            val favUri = currentUri
+                            val isFav = favoritesRepo.isFavorite(favUri)
                             MenuRow(if (isFav) stringResource(R.string.remove_from_favorites) else stringResource(R.string.add_to_favorites), R.drawable.ic_star) {
-                                if (isFav) favoritesRepo.remove(fileUri) else favoritesRepo.add(RecentFile(fileUri, fileName, false))
+                                if (isFav) favoritesRepo.remove(favUri) else favoritesRepo.add(RecentFile(favUri, currentName, false))
                                 showFabMenu = false
                             }
                         }
@@ -559,19 +647,35 @@ fun EditorScreen(
             title = { Text(stringResource(R.string.unsaved_title)) },
             text = { Text(stringResource(R.string.unsaved_message)) },
             confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        try {
-                            fileRepo.writeText(uri, textFieldValue.text)
-                            originalText = textFieldValue.text
-                        } catch (e: Exception) { error = e.message }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
                         showUnsavedDialog = false
-                        onBack()
-                    }
-                }) { Text(stringResource(R.string.save)) }
+                        saveAs(thenExit = true)
+                    }) { Text(stringResource(R.string.save_as)) }
+                    TextButton(onClick = {
+                        saveCurrent(thenExit = true)
+                    }) { Text(stringResource(R.string.save)) }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { showUnsavedDialog = false; onBack() }) { Text(stringResource(R.string.discard)) }
+            }
+        )
+    }
+
+    if (showReadOnlyDialog) {
+        AlertDialog(
+            onDismissRequest = { showReadOnlyDialog = false },
+            title = { Text(stringResource(R.string.save_failed_title)) },
+            text = { Text(stringResource(R.string.save_failed_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showReadOnlyDialog = false
+                    saveAs(thenExit = readOnlyThenExit)
+                }) { Text(stringResource(R.string.save_as)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReadOnlyDialog = false; readOnlyThenExit = false }) { Text(stringResource(R.string.cancel)) }
             }
         )
     }
@@ -608,7 +712,7 @@ fun EditorScreen(
     if (showFullName) {
         AlertDialog(
             onDismissRequest = { showFullName = false },
-            title = { Text(fileName) },
+            title = { Text(currentName) },
             confirmButton = { TextButton(onClick = { showFullName = false }) { Text(stringResource(R.string.close)) } }
         )
     }

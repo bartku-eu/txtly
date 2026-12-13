@@ -124,4 +124,11 @@ class FileRepository(private val context: Context = TxtlyApplication.instance) {
             (if (write) android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
         try { context.contentResolver.takePersistableUriPermission(uri, flags) } catch (_: Exception) {}
     }
+
+    /** True when a persistable read grant for [uri] is already stored by this app. */
+    fun isPersistedUri(uri: Uri): Boolean = try {
+        context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+    } catch (_: Exception) {
+        false
+    }
 }

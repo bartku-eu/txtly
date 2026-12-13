@@ -103,4 +103,12 @@
     <string name="github_requests_authenticated">%1$d requests left</string>
     <string name="sign_out">Sign out</string>
     <string name="error_invalid_token">Invalid token (401). Check your token or sign in again.</string>
+    <string name="save_as">Save as…</string>
+    <string name="read_only">Read-only file</string>
+    <string name="saved">Saved</string>
+    <string name="saved_copy">Saved copy</string>
+    <string name="save_failed">Could not save the file</string>
+    <string name="save_failed_title">Cannot save</string>
+    <string name="save_failed_message">This file cannot be written. You can save your changes as a copy in a new location.</string>
+    <string name="error_no_access">No permission to open this file. Open it with “Open file”.</string>
 </resources>
