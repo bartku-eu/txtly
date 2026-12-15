@@ -46,6 +46,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.text.font.FontWeight
@@ -55,9 +56,11 @@ import com.txtly.app.data.model.FileNode
 import com.txtly.app.data.model.RecentFile
 import com.txtly.app.data.repository.FavoritesRepository
 import com.txtly.app.ui.components.FileTypeIcon
+import com.txtly.app.ui.components.SearchInputField
 import com.txtly.app.data.repository.FileRepository
 import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.screens.settings.SettingsDialog
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,6 +90,11 @@ fun FileBrowserScreen(
     var showFabMenu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableStateOf(0) }
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<FileNode>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    val searchFocus = remember { FocusRequester() }
 
     fun load() {
         loading = true
@@ -103,6 +111,22 @@ fun FileBrowserScreen(
     }
 
     LaunchedEffect(currentUri, reloadKey) { load() }
+
+    LaunchedEffect(showSearch, searchQuery, currentUri, reloadKey) {
+        if (!showSearch || searchQuery.isBlank()) {
+            searchResults = emptyList()
+            searching = false
+            return@LaunchedEffect
+        }
+        searching = true
+        delay(250)
+        searchResults = try {
+            fileRepo.searchRecursive(tree, currentUri, searchQuery)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        searching = false
+    }
 
     // dialogs
     var showCreateFile by remember { mutableStateOf(false) }
@@ -133,37 +157,71 @@ fun FileBrowserScreen(
         currentName = prevName
     }
 
+    BackHandler(enabled = showSearch) {
+        showSearch = false
+        searchQuery = ""
+        searchResults = emptyList()
+    }
+
+    fun closeSearch() {
+        showSearch = false
+        searchQuery = ""
+        searchResults = emptyList()
+    }
+
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(currentName, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant).statusBarsPadding(),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                navigationIcon = {
-                    IconButton(onClick = {
-                        if (backStack.isNotEmpty()) {
-                            val (prevUri, prevName) = backStack.removeAt(backStack.lastIndex)
-                            currentUri = prevUri
-                            currentName = prevName
-                        } else {
-                            onBack()
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)) {
+                TopAppBar(
+                    title = { Text(currentName, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                    modifier = Modifier.statusBarsPadding(),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            if (showSearch) {
+                                closeSearch()
+                            } else if (backStack.isNotEmpty()) {
+                                val (prevUri, prevName) = backStack.removeAt(backStack.lastIndex)
+                                currentUri = prevUri
+                                currentName = prevName
+                            } else {
+                                onBack()
+                            }
+                        }) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = androidx.compose.ui.Modifier.size(28.dp)) }
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            if (showSearch) closeSearch() else showSearch = true
+                        }) {
+                            Icon(
+                                painterResource(if (showSearch) R.drawable.ic_close else R.drawable.ic_search),
+                                contentDescription = stringResource(R.string.find),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
                         }
-                    }) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = androidx.compose.ui.Modifier.size(28.dp)) }
-                },
-                actions = {
-                    IconButton(onClick = {
-                        if (isFavorite) favoritesRepo.remove(treeUri)
-                        else favoritesRepo.add(RecentFile(treeUri, displayName, true))
-                        isFavorite = !isFavorite
-                    }) {
-                        Icon(
-                            painterResource(if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_outline),
-                            contentDescription = stringResource(if (isFavorite) R.string.remove_from_favorites else R.string.add_to_favorites),
-                            tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                        )
+                        IconButton(onClick = {
+                            if (isFavorite) favoritesRepo.remove(treeUri)
+                            else favoritesRepo.add(RecentFile(treeUri, displayName, true))
+                            isFavorite = !isFavorite
+                        }) {
+                            Icon(
+                                painterResource(if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_outline),
+                                contentDescription = stringResource(if (isFavorite) R.string.remove_from_favorites else R.string.add_to_favorites),
+                                tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
+                )
+                if (showSearch) {
+                    SearchInputField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = stringResource(R.string.search_files_hint),
+                        focusRequester = searchFocus,
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp)
+                    )
                 }
-            )
+            }
         },
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -200,7 +258,38 @@ fun FileBrowserScreen(
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (loading) {
+            if (showSearch && searchQuery.isNotBlank()) {
+                if (searching) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                } else if (searchResults.isEmpty()) {
+                    Text(stringResource(R.string.no_results), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+                } else {
+                    LazyColumn {
+                        items(searchResults, key = { it.uri }) { node ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    if (node.isDirectory) {
+                                        backStack.add(currentUri to currentName)
+                                        currentUri = Uri.parse(node.uri)
+                                        currentName = node.name
+                                        closeSearch()
+                                    } else {
+                                        onOpenFile(node.uri, node.name)
+                                    }
+                                }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FileTypeIcon(
+                                    name = node.name,
+                                    isDirectory = node.isDirectory,
+                                    modifier = Modifier.padding(end = 12.dp)
+                                )
+                                Text(node.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            } else if (loading) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else if (error != null) {
                 Text("Error: $error", modifier = Modifier.padding(16.dp))

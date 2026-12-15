@@ -43,6 +43,53 @@ object GitHubApi {
         return GhResponse(code, body, remaining, limit)
     }
 
+    /** Searches files and folders recursively inside [prefix] of a repository branch. */
+    fun searchTree(
+        token: String?,
+        owner: String,
+        repo: String,
+        branch: String,
+        prefix: String,
+        query: String,
+        limit: Int = 150
+    ): List<GhFile> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        val encodedBranch = java.net.URLEncoder.encode(branch, "UTF-8").replace("+", "%20")
+        val r = request("/repos/$owner/$repo/git/trees/$encodedBranch?recursive=1", token)
+        if (r.code == 404) throw Exception("Not found")
+        if (r.code == 403) throw Exception("Rate limit exceeded")
+        if (r.code !in 200..299) throw Exception("HTTP ${r.code}")
+        val arr = JSONObject(r.body).optJSONArray("tree") ?: return emptyList()
+        val cleanPrefix = prefix.trim('/')
+        val result = mutableListOf<GhFile>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val path = o.optString("path")
+            val type = o.optString("type")
+            if (type != "blob" && type != "tree") continue
+            if (cleanPrefix.isNotEmpty() && !path.startsWith("$cleanPrefix/")) continue
+            val relative = if (cleanPrefix.isEmpty()) path else path.substring(cleanPrefix.length + 1)
+            if (relative.isBlank()) continue
+            val name = relative.substringAfterLast('/')
+            val isDir = type == "tree"
+            if (!isDir && !name.endsWith(".md", ignoreCase = true)) continue
+            if (name.contains(q, ignoreCase = true) || relative.contains(q, ignoreCase = true)) {
+                result.add(
+                    GhFile(
+                        name = name,
+                        path = path,
+                        type = if (isDir) "dir" else "file",
+                        downloadUrl = null,
+                        size = o.optLong("size", 0)
+                    )
+                )
+                if (result.size >= limit) break
+            }
+        }
+        return result.sortedWith(compareBy<GhFile> { it.type != "dir" }.thenBy { it.name.lowercase() })
+    }
+
     /** Stable cache location for a GitHub file so paths from different repos never collide. */
     fun cacheFile(context: android.content.Context, owner: String, repo: String, branch: String?, path: String, fallbackName: String): java.io.File {
         fun safe(segment: String): String {

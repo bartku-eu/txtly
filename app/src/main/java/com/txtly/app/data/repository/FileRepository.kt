@@ -69,6 +69,40 @@ class FileRepository(private val context: Context = TxtlyApplication.instance) {
         result.sortedWith(compareBy<FileNode> { !it.isDirectory }.thenBy { it.name.lowercase() })
     }
 
+    /** Recursively searches [startUri] and all subfolders of the SAF tree. */
+    suspend fun searchRecursive(
+        treeUri: Uri,
+        startUri: Uri,
+        query: String,
+        maxResults: Int = 300
+    ): List<FileNode> = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        if (q.isEmpty()) return@withContext emptyList()
+        val results = mutableListOf<FileNode>()
+        val queue = ArrayDeque<Uri>()
+        queue.add(startUri)
+        var visited = 0
+        while (queue.isNotEmpty() && results.size < maxResults && visited < 5000) {
+            val dir = queue.removeFirst()
+            val children = try {
+                listChildren(dir, treeUri)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            for (child in children) {
+                visited++
+                if (child.name.contains(q, ignoreCase = true)) {
+                    results.add(child)
+                    if (results.size >= maxResults) break
+                }
+                if (child.isDirectory) {
+                    queue.add(Uri.parse(child.uri))
+                }
+            }
+        }
+        results.sortedWith(compareBy<FileNode> { !it.isDirectory }.thenBy { it.name.lowercase() })
+    }
+
     suspend fun readText(uri: Uri, maxBytes: Long = 50L * 1024 * 1024): String = withContext(Dispatchers.IO) {
         try {
             resolver.openInputStream(uri)?.use { input -> readStream(input, maxBytes) }

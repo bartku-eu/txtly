@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -60,7 +61,9 @@ import com.txtly.app.data.repository.FavoritesRepository
 import com.txtly.app.data.repository.RecentFilesRepository
 import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.components.FileTypeIcon
+import com.txtly.app.ui.components.SearchInputField
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -107,6 +110,12 @@ fun GitHubScreen(
     val scope = rememberCoroutineScope()
     var favVersion by remember { mutableStateOf(0) }
     val openedWithInitialTarget = remember { !initialOwner.isNullOrBlank() && !initialRepo.isNullOrBlank() }
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<GhFile>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    val searchFocus = remember { FocusRequester() }
 
     var input by remember { mutableStateOf(settingsRepo.githubLastRepo ?: "") }
     var loading by remember { mutableStateOf(false) }
@@ -285,6 +294,9 @@ fun GitHubScreen(
         if (parsed == null) { error = "Invalid repository address"; return }
         val (owner, repo, path) = parsed
         val branch = GitHubApi.extractBranch(inputStr)
+        showSearch = false
+        searchQuery = ""
+        searchResults = emptyList()
         currentOwner = owner
         currentRepo = repo
         fetchContents(owner, repo, branch, path ?: "")
@@ -305,6 +317,10 @@ fun GitHubScreen(
                 currentOwner = ""
                 currentRepo = ""
                 error = null
+                showSearch = false
+                searchQuery = ""
+                searchResults = emptyList()
+                searchError = null
             }
             else -> onBack()
         }
@@ -336,7 +352,57 @@ fun GitHubScreen(
     }
 
     BackHandler {
-        handleBack()
+        if (showSearch) {
+            showSearch = false
+            searchQuery = ""
+            searchResults = emptyList()
+            searchError = null
+        } else {
+            handleBack()
+        }
+    }
+
+    fun closeSearch() {
+        showSearch = false
+        searchQuery = ""
+        searchResults = emptyList()
+        searchError = null
+    }
+
+    fun openSearchResult(f: GhFile) {
+        closeSearch()
+        fetchContents(currentOwner, currentRepo, currentBranch, f.path)
+    }
+
+    LaunchedEffect(showSearch, searchQuery, currentOwner, currentRepo, currentBranch, currentPath) {
+        val br = currentBranch
+        if (!showSearch || searchQuery.isBlank() || currentOwner.isBlank() || currentRepo.isBlank() || br == null) {
+            if (!showSearch || searchQuery.isBlank()) {
+                searchResults = emptyList()
+                searching = false
+                searchError = null
+            }
+            return@LaunchedEffect
+        }
+        searching = true
+        searchError = null
+        delay(300)
+        try {
+            searchResults = withContext(Dispatchers.IO) {
+                GitHubApi.searchTree(
+                    token = settingsRepo.githubToken,
+                    owner = currentOwner,
+                    repo = currentRepo,
+                    branch = br,
+                    prefix = currentPath,
+                    query = searchQuery
+                )
+            }
+        } catch (e: Exception) {
+            searchError = e.message ?: "Error"
+            searchResults = emptyList()
+        }
+        searching = false
     }
 
     val rateText = rateRemaining?.let { remaining ->
@@ -355,29 +421,53 @@ fun GitHubScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.open_from_github), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant).statusBarsPadding(),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                navigationIcon = {
-                    IconButton(onClick = { handleBack() }) {
-                        Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
-                    }
-                },
-                actions = {
-                    if (currentFolderEntry != null) {
-                        IconButton(onClick = { toggleFavoriteEntry(currentFolderEntry) }) {
-                            Icon(
-                                painterResource(if (currentFolderFavorite) R.drawable.ic_star else R.drawable.ic_star_outline),
-                                contentDescription = stringResource(
-                                    if (currentFolderFavorite) R.string.remove_from_favorites else R.string.add_to_favorites
-                                ),
-                                tint = if (currentFolderFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)) {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.open_from_github), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.statusBarsPadding(),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            if (showSearch) closeSearch() else handleBack()
+                        }) {
+                            Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
+                        }
+                    },
+                    actions = {
+                        if (currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
+                            IconButton(onClick = {
+                                if (showSearch) closeSearch() else showSearch = true
+                            }) {
+                                Icon(
+                                    painterResource(if (showSearch) R.drawable.ic_close else R.drawable.ic_search),
+                                    contentDescription = stringResource(R.string.find),
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        if (currentFolderEntry != null) {
+                            IconButton(onClick = { toggleFavoriteEntry(currentFolderEntry) }) {
+                                Icon(
+                                    painterResource(if (currentFolderFavorite) R.drawable.ic_star else R.drawable.ic_star_outline),
+                                    contentDescription = stringResource(
+                                        if (currentFolderFavorite) R.string.remove_from_favorites else R.string.add_to_favorites
+                                    ),
+                                    tint = if (currentFolderFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
+                )
+                if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
+                    SearchInputField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = stringResource(R.string.search_files_hint),
+                        focusRequester = searchFocus,
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp)
+                    )
                 }
-            )
+            }
         }
     ) { padding ->
         Column(
@@ -405,6 +495,74 @@ fun GitHubScreen(
                 Spacer(Modifier.height(24.dp))
             }
 
+            if (showSearch && searchQuery.isNotBlank()) {
+                if (searching) {
+                    Spacer(Modifier.height(16.dp))
+                    CircularProgressIndicator()
+                } else if (searchError != null) {
+                    Spacer(Modifier.height(16.dp))
+                    Text(searchError ?: "", color = MaterialTheme.colorScheme.error)
+                } else if (searchResults.isEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    Text(stringResource(R.string.no_results), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text("$currentOwner/$currentRepo", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(searchResults, key = { it.path }) { f ->
+                            val entry = githubEntry(
+                                owner = currentOwner,
+                                repo = currentRepo,
+                                branch = currentBranch,
+                                path = f.path,
+                                name = f.name,
+                                isDirectory = f.type == "dir"
+                            )
+                            val isFav = remember(favVersion, entry.uri) { favoritesRepo.isFavorite(entry.uri) }
+                            Card(
+                                modifier = Modifier.fillMaxWidth().combinedClickable(
+                                    onClick = { openSearchResult(f) },
+                                    onLongClick = { toggleFavoriteEntry(entry) }
+                                ),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    FileTypeIcon(
+                                        name = f.name,
+                                        isDirectory = f.type == "dir",
+                                        modifier = Modifier.padding(end = 12.dp)
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        val relativePath = if (currentPath.isBlank()) f.path else f.path.removePrefix("${currentPath.trim('/')}/")
+                                        if (relativePath.contains('/')) {
+                                            Text(
+                                                relativePath,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    if (isFav) {
+                                        Icon(
+                                            painterResource(R.drawable.ic_star),
+                                            contentDescription = stringResource(R.string.remove_from_favorites),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
             // centered section (only when no files loaded)
             if (files.isEmpty() && !loading) {
                 Icon(painterResource(R.drawable.ic_github), contentDescription = "GitHub", modifier = Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onSurface)
@@ -508,6 +666,7 @@ fun GitHubScreen(
                         fetchContents(currentOwner, currentRepo, currentBranch, parent)
                     }) { Text(stringResource(R.string.up)) }
                 }
+            }
             }
         }
     }
