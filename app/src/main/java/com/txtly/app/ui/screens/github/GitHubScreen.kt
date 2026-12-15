@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -380,19 +382,21 @@ fun GitHubScreen(
             modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // status row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = { showSignIn = true }) {
-                    Text(if (token.isNullOrBlank()) stringResource(R.string.sign_in) else stringResource(R.string.signed_in))
+            // status row only on the root GitHub screen (repo input / login)
+            if (currentOwner.isBlank() || currentRepo.isBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { showSignIn = true }) {
+                        Text(if (token.isNullOrBlank()) stringResource(R.string.sign_in) else stringResource(R.string.signed_in))
+                    }
+                    Text(rateText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(rateText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
 
-            Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(24.dp))
+            }
 
             // centered section (only when no files loaded)
             if (files.isEmpty() && !loading) {
@@ -450,7 +454,7 @@ fun GitHubScreen(
                 Spacer(Modifier.height(16.dp))
                 Text("$currentOwner/$currentRepo", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
-                LazyColumn {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(files, key = { it.path }) { f ->
                         val entry = githubEntry(
                             owner = currentOwner,
@@ -461,31 +465,37 @@ fun GitHubScreen(
                             isDirectory = f.type == "dir"
                         )
                         val isFav = remember(favVersion, entry.uri) { favoritesRepo.isFavorite(entry.uri) }
-                        Row(
+                        Card(
                             modifier = Modifier.fillMaxWidth().combinedClickable(
                                 onClick = { fetchContents(currentOwner, currentRepo, currentBranch, f.path) },
                                 onLongClick = { toggleFavoriteEntry(entry) }
-                            ).padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            ),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                         ) {
-                            FileTypeIcon(
-                                name = f.name,
-                                isDirectory = f.type == "dir",
-                                modifier = Modifier.padding(end = 8.dp)
-                            )
-                            Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            IconButton(
-                                onClick = { toggleFavoriteEntry(entry) },
-                                modifier = Modifier.size(40.dp)
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    painterResource(if (isFav) R.drawable.ic_star else R.drawable.ic_star_outline),
-                                    contentDescription = stringResource(
-                                        if (isFav) R.string.remove_from_favorites else R.string.add_to_favorites
-                                    ),
-                                    tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp)
+                                FileTypeIcon(
+                                    name = f.name,
+                                    isDirectory = f.type == "dir",
+                                    modifier = Modifier.padding(end = 12.dp)
                                 )
+                                Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                IconButton(
+                                    onClick = { toggleFavoriteEntry(entry) },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        painterResource(if (isFav) R.drawable.ic_star else R.drawable.ic_star_outline),
+                                        contentDescription = stringResource(
+                                            if (isFav) R.string.remove_from_favorites else R.string.add_to_favorites
+                                        ),
+                                        tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                             }
                         }
                     }
