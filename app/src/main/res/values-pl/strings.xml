@@ -130,4 +130,6 @@
     <string name="filter_scripts">Skrypty</string>
     <string name="filter_folders">Foldery</string>
     <string name="no_results">Brak wyników</string>
+    <string name="added_to_favorites">Dodano do ulubionych</string>
+    <string name="removed_from_favorites">Usunięto z ulubionych</string>
 </resources>

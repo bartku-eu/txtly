@@ -1,11 +1,15 @@
 package com.txtly.app.ui.screens.home
 
 import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +60,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -75,7 +81,7 @@ import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.components.FileTypeIcon
 import com.txtly.app.ui.screens.settings.SettingsDialog
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     onOpenFile: (String, String) -> Unit,
@@ -97,7 +103,32 @@ fun HomeScreen(
     var pendingDelete by remember { mutableStateOf<RecentFile?>(null) }
     var favRefresh by remember { mutableStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
+    var searchFocused by remember { mutableStateOf(false) }
     var selectedFilter by remember { mutableStateOf(HomeFilter.All) }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    fun exitSearch() {
+        searchQuery = ""
+        searchFocused = false
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
+
+    fun toggleFavorite(rf: RecentFile) {
+        val wasFavorite = favRepo.isFavorite(rf.uri)
+        if (wasFavorite) favRepo.remove(rf.uri) else favRepo.add(rf)
+        favRefresh++
+        Toast.makeText(
+            context,
+            context.getString(if (wasFavorite) R.string.removed_from_favorites else R.string.added_to_favorites),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    BackHandler(enabled = searchQuery.isNotEmpty() || searchFocused) {
+        exitSearch()
+    }
 
     val openFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -168,6 +199,7 @@ fun HomeScreen(
                 HomeSearchField(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
+                    onFocusChanged = { searchFocused = it },
                     modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp)
                 )
             }
@@ -258,8 +290,7 @@ fun HomeScreen(
                             confirmValueChange = { value ->
                                 when (value) {
                                     SwipeToDismissBoxValue.StartToEnd -> {
-                                        if (favRepo.isFavorite(rf.uri)) favRepo.remove(rf.uri) else favRepo.add(rf)
-                                        favRefresh++
+                                        toggleFavorite(rf)
                                         false
                                     }
                                     SwipeToDismissBoxValue.EndToStart -> {
@@ -298,9 +329,12 @@ fun HomeScreen(
                             },
                             content = {
                                 Card(
-                                    modifier = Modifier.fillMaxWidth().clipToBounds().clickable {
-                                        if (rf.isDirectory) onOpenFolder(rf.uri, rf.name) else onOpenFile(rf.uri, rf.name)
-                                    },
+                                    modifier = Modifier.fillMaxWidth().clipToBounds().combinedClickable(
+                                        onClick = {
+                                            if (rf.isDirectory) onOpenFolder(rf.uri, rf.name) else onOpenFile(rf.uri, rf.name)
+                                        },
+                                        onLongClick = { toggleFavorite(rf) }
+                                    ),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                                 ) {
@@ -451,6 +485,7 @@ private fun HomeFilterChip(
 private fun HomeSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
+    onFocusChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
@@ -478,7 +513,7 @@ private fun HomeSearchField(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChanged(it.isFocused) },
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (query.isEmpty()) {
