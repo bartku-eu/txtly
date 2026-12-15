@@ -106,6 +106,7 @@ fun GitHubScreen(
     val favoritesRepo = remember { FavoritesRepository(context) }
     val scope = rememberCoroutineScope()
     var favVersion by remember { mutableStateOf(0) }
+    val openedWithInitialTarget = remember { !initialOwner.isNullOrBlank() && !initialRepo.isNullOrBlank() }
 
     var input by remember { mutableStateOf(settingsRepo.githubLastRepo ?: "") }
     var loading by remember { mutableStateOf(false) }
@@ -296,6 +297,7 @@ fun GitHubScreen(
                 val parent = currentPath.substringBeforeLast('/', "")
                 fetchContents(currentOwner, currentRepo, currentBranch, parent)
             }
+            openedWithInitialTarget -> onBack()
             files.isNotEmpty() || currentBranch != null -> {
                 files = emptyList()
                 currentPath = ""
@@ -451,9 +453,9 @@ fun GitHubScreen(
             }
 
             if (files.isNotEmpty()) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(4.dp))
                 Text("$currentOwner/$currentRepo", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(files, key = { it.path }) { f ->
                         val entry = githubEntry(
@@ -483,17 +485,12 @@ fun GitHubScreen(
                                     modifier = Modifier.padding(end = 12.dp)
                                 )
                                 Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                IconButton(
-                                    onClick = { toggleFavoriteEntry(entry) },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
+                                if (isFav) {
                                     Icon(
-                                        painterResource(if (isFav) R.drawable.ic_star else R.drawable.ic_star_outline),
-                                        contentDescription = stringResource(
-                                            if (isFav) R.string.remove_from_favorites else R.string.add_to_favorites
-                                        ),
-                                        tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp)
+                                        painterResource(R.drawable.ic_star),
+                                        contentDescription = stringResource(R.string.remove_from_favorites),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }

@@ -106,6 +106,9 @@ fun AppNavHost(
         is Screen.GitHub -> GitHubScreen(
             onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
             onOpenFile = { cacheUri, recent ->
+                // Opening a file directly from recents/favorites should not leave the
+                // intermediate GitHub loader screen in the back stack.
+                if (s.openFile) backStack.removeLastOrNull()
                 backStack.add(Screen.Editor(cacheUri, recent.name, null, githubMeta = recent))
             },
             initialOwner = s.owner,
