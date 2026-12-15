@@ -144,6 +144,7 @@ fun EditorScreen(
     var findQuery by remember { mutableStateOf("") }
     var replaceQuery by remember { mutableStateOf("") }
     var currentMatch by remember { mutableStateOf(0) }
+    var previewMatchCount by remember { mutableStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
     var previewMode by remember(currentName) { mutableStateOf(extension == "md") }
@@ -219,8 +220,10 @@ fun EditorScreen(
         }
     }
 
-    LaunchedEffect(matches.size) {
-        if (currentMatch >= matches.size) currentMatch = 0
+    val activeMatchCount = if (previewMode) previewMatchCount else matches.size
+
+    LaunchedEffect(activeMatchCount) {
+        if (currentMatch >= activeMatchCount) currentMatch = 0
     }
 
     fun selectMatch(index: Int) {
@@ -233,9 +236,10 @@ fun EditorScreen(
     }
 
     fun goToMatch(delta: Int) {
-        if (matches.isEmpty()) return
-        currentMatch = ((currentMatch + delta) % matches.size + matches.size) % matches.size
-        selectMatch(currentMatch)
+        val count = activeMatchCount
+        if (count <= 0) return
+        currentMatch = ((currentMatch + delta) % count + count) % count
+        if (!previewMode) selectMatch(currentMatch)
     }
 
     fun replaceOne() {
@@ -439,7 +443,7 @@ fun EditorScreen(
                 onReplaceQueryChange = { replaceQuery = it },
                 replaceMode = replaceMode,
                 onToggleReplaceMode = { replaceMode = !replaceMode },
-                matchCount = matches.size,
+                matchCount = activeMatchCount,
                 currentMatch = currentMatch,
                 onPrev = { goToMatch(-1) },
                 onNext = { goToMatch(1) },
@@ -457,7 +461,13 @@ fun EditorScreen(
             } else if (error != null) {
                 Text(stringResource(R.string.error_prefix, error ?: ""), modifier = Modifier.padding(16.dp))
             } else if (previewMode) {
-                MarkdownPreview(text = textFieldValue.text, modifier = Modifier.fillMaxSize().padding(12.dp), searchQuery = if (showFind) findQuery else "")
+                MarkdownPreview(
+                    text = textFieldValue.text,
+                    modifier = Modifier.fillMaxSize().padding(12.dp),
+                    searchQuery = if (showFind) findQuery else "",
+                    currentMatch = currentMatch,
+                    onMatchCountChanged = { previewMatchCount = it }
+                )
             } else {
                 Box(Modifier.fillMaxSize().blur(if (drawerOpen) 2.dp else 0.dp)) {
                     Column(Modifier.fillMaxSize()) {
