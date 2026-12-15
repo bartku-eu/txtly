@@ -205,8 +205,8 @@ fun EditorScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val matches = remember(findQuery, textFieldValue.text) {
-        if (findQuery.isEmpty()) emptyList()
+    val matches = remember(showFind, findQuery, textFieldValue.text) {
+        if (!showFind || findQuery.isEmpty()) emptyList()
         else {
             val list = mutableListOf<IntRange>()
             var idx = 0

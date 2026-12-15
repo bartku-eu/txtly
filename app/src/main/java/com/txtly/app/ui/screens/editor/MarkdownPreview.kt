@@ -1,6 +1,7 @@
 package com.txtly.app.ui.screens.editor
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -26,8 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
@@ -60,11 +63,73 @@ fun MarkdownPreview(
     val blocks = rememberBlocks(text)
     val color = MaterialTheme.colorScheme.onSurface
     val bodySize = AppearanceManager.fontSize.value.sp
+    val mathEnabled = AppearanceManager.renderMath.value
 
-    val inlineRenders = ArrayList<InlineRender?>(blocks.size)
-    for (block in blocks) {
-        inlineRenders.add(
-            when (block) {
+    val matches = remember(blocks, searchQuery, mathEnabled) {
+        if (searchQuery.isEmpty()) {
+            emptyList()
+        } else {
+            val texts = blocks.map { block ->
+                when (block) {
+                    is MdBlock.Heading, is MdBlock.Paragraph, is MdBlock.Bullet, is MdBlock.Numbered -> {
+                        val raw = when (block) {
+                            is MdBlock.Heading -> block.text
+                            is MdBlock.Paragraph -> block.text
+                            is MdBlock.Bullet -> block.text
+                            is MdBlock.Numbered -> block.text
+                            else -> ""
+                        }
+                        renderedText(raw, mathEnabled)
+                    }
+                    else -> null
+                }
+            }
+            findPreviewMatches(texts, searchQuery)
+        }
+    }
+
+    LaunchedEffect(matches.size, searchQuery) {
+        onMatchCountChanged(if (searchQuery.isEmpty()) 0 else matches.size)
+    }
+
+    val safeCurrent = if (matches.isEmpty()) -1 else currentMatch.coerceIn(0, matches.lastIndex)
+    val matchesByBlock = remember(matches, searchQuery) {
+        val map = HashMap<Int, MutableList<Int>>()
+        matches.forEachIndexed { globalIdx, m ->
+            map.getOrPut(m.blockIndex) { mutableListOf() }.add(globalIdx)
+        }
+        map
+    }
+
+    val listState = rememberLazyListState()
+    val lineTops = remember { mutableStateMapOf<Int, Float>() }
+    val targetMatch = matches.getOrNull(safeCurrent)
+    val targetBlock = targetMatch?.blockIndex ?: -1
+
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isEmpty()) lineTops.clear()
+    }
+
+    val targetLineTop = lineTops[targetBlock]
+    LaunchedEffect(searchQuery, safeCurrent, targetBlock, targetLineTop) {
+        if (searchQuery.isNotEmpty() && targetBlock >= 0) {
+            listState.animateScrollToItem(targetBlock)
+            val lineTop = targetLineTop
+            if (lineTop != null && lineTop > 80f) {
+                listState.animateScrollBy(lineTop - 80f)
+            }
+        }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        itemsIndexed(blocks, key = { index, _ -> index }) { index, block ->
+            // Build the inline content lazily, only for items that are composed.
+            val base: InlineRender? = when (block) {
                 is MdBlock.Heading -> {
                     val size = when (block.level) {
                         1 -> 26.sp
@@ -79,114 +144,80 @@ fun MarkdownPreview(
                 is MdBlock.Numbered -> rememberInline(block.text, bodySize, color)
                 else -> null
             }
-        )
-    }
 
-    val plainTexts = inlineRenders.map { it?.annotated?.text }
-    val matches = remember(plainTexts, searchQuery) {
-        findPreviewMatches(inlineRenders, searchQuery)
-    }
-
-    LaunchedEffect(matches.size, searchQuery) {
-        onMatchCountChanged(if (searchQuery.isEmpty()) 0 else matches.size)
-    }
-
-    val safeCurrent = if (matches.isEmpty()) -1 else currentMatch.coerceIn(0, matches.lastIndex)
-    val matchesByBlock = remember(matches) {
-        val map = HashMap<Int, MutableList<Int>>()
-        matches.forEachIndexed { globalIdx, m ->
-            map.getOrPut(m.blockIndex) { mutableListOf() }.add(globalIdx)
-        }
-        map
-    }
-
-    val highlighted = ArrayList<InlineRender?>(inlineRenders.size)
-    inlineRenders.forEachIndexed { idx, inline ->
-        if (inline == null) {
-            highlighted.add(null)
-            return@forEachIndexed
-        }
-        val blockMatches = matchesByBlock[idx]
-        if (searchQuery.isEmpty() || blockMatches.isNullOrEmpty()) {
-            highlighted.add(inline)
-            return@forEachIndexed
-        }
-        val builder = AnnotatedString.Builder(inline.annotated)
-        for (globalIdx in blockMatches) {
-            val m = matches[globalIdx]
-            val style = if (globalIdx == safeCurrent) {
-                SpanStyle(background = Color(0xFFFF9800))
-            } else {
-                SpanStyle(background = Color(0x55FFEB3B))
-            }
-            builder.addStyle(style, m.start, m.end)
-        }
-        highlighted.add(InlineRender(builder.toAnnotatedString(), inline.content))
-    }
-
-    val scrollState = rememberScrollState()
-    val blockTops = remember { mutableStateMapOf<Int, Float>() }
-    val lineTops = remember { mutableStateMapOf<Int, Float>() }
-    val targetMatch = matches.getOrNull(safeCurrent)
-    val targetBlock = targetMatch?.blockIndex ?: -1
-    val targetBlockTop = blockTops[targetBlock]
-    val targetLineTop = lineTops[targetBlock] ?: 0f
-    val targetY = if (targetBlock >= 0 && targetBlockTop != null) targetBlockTop + targetLineTop else null
-
-    LaunchedEffect(searchQuery, safeCurrent, targetY) {
-        if (searchQuery.isNotEmpty() && targetY != null) {
-            val y = (targetY.toInt() - 80).coerceAtLeast(0).coerceAtMost(scrollState.maxValue)
-            scrollState.animateScrollTo(y)
-        }
-    }
-
-    Column(
-        modifier = modifier.fillMaxSize().verticalScroll(scrollState).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        blocks.forEachIndexed { index, block ->
-            Box(
-                Modifier.fillMaxWidth().onGloballyPositioned { coords ->
-                    blockTops[index] = coords.positionInParent().y
-                }
-            ) {
-                val inline = highlighted.getOrNull(index)
-                val target = targetMatch?.takeIf { index == targetBlock }
-                val onLayout: (TextLayoutResult) -> Unit = { result ->
-                    if (target != null) {
-                        try {
-                            if (target.start < result.layoutInput.text.length) {
-                                lineTops[index] = result.getBoundingBox(target.start).top
+            val inline: InlineRender? = if (base != null && searchQuery.isNotEmpty()) {
+                val blockMatches = matchesByBlock[index]
+                if (blockMatches.isNullOrEmpty()) {
+                    base
+                } else {
+                    remember(base.annotated, blockMatches, safeCurrent, searchQuery) {
+                        val builder = AnnotatedString.Builder(base.annotated)
+                        for (globalIdx in blockMatches) {
+                            val m = matches[globalIdx]
+                            val style = if (globalIdx == safeCurrent) {
+                                SpanStyle(background = Color(0xFFFF9800))
+                            } else {
+                                SpanStyle(background = Color(0x55FFEB3B))
                             }
-                        } catch (_: Exception) {
+                            builder.addStyle(style, m.start, m.end)
                         }
+                        InlineRender(builder.toAnnotatedString(), base.content)
                     }
                 }
+            } else {
+                base
+            }
 
-                when (block) {
-                    is MdBlock.Heading -> {
-                        val size = when (block.level) {
-                            1 -> 26.sp
-                            2 -> 22.sp
-                            3 -> 19.sp
-                            else -> 17.sp
+            val target = targetMatch?.takeIf { index == targetBlock }
+            val onLayout: (TextLayoutResult) -> Unit = { result ->
+                if (target != null) {
+                    try {
+                        if (target.start < result.layoutInput.text.length) {
+                            val top = result.getBoundingBox(target.start).top
+                            if (lineTops[index] != top) lineTops[index] = top
                         }
-                        if (inline != null) {
-                            Text(
-                                inline.annotated,
-                                inlineContent = inline.content,
-                                style = MaterialTheme.typography.headlineSmall.copy(fontSize = size),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                onTextLayout = onLayout
-                            )
-                        }
-                        if (block.level == 1) {
-                            Spacer(Modifier.height(4.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        }
+                    } catch (_: Exception) {
                     }
-                    is MdBlock.Paragraph -> {
+                }
+            }
+
+            when (block) {
+                is MdBlock.Heading -> {
+                    val size = when (block.level) {
+                        1 -> 26.sp
+                        2 -> 22.sp
+                        3 -> 19.sp
+                        else -> 17.sp
+                    }
+                    if (inline != null) {
+                        Text(
+                            inline.annotated,
+                            inlineContent = inline.content,
+                            style = MaterialTheme.typography.headlineSmall.copy(fontSize = size),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            onTextLayout = onLayout
+                        )
+                    }
+                    if (block.level == 1) {
+                        Spacer(Modifier.height(4.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                }
+                is MdBlock.Paragraph -> {
+                    if (inline != null) {
+                        Text(
+                            inline.annotated,
+                            inlineContent = inline.content,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = bodySize),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            onTextLayout = onLayout
+                        )
+                    }
+                }
+                is MdBlock.Bullet -> {
+                    Row {
+                        Text("•  ", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                         if (inline != null) {
                             Text(
                                 inline.annotated,
@@ -197,67 +228,27 @@ fun MarkdownPreview(
                             )
                         }
                     }
-                    is MdBlock.Bullet -> {
-                        Row {
-                            Text("•  ", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                            if (inline != null) {
-                                Text(
-                                    inline.annotated,
-                                    inlineContent = inline.content,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = bodySize),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    onTextLayout = onLayout
-                                )
-                            }
-                        }
-                    }
-                    is MdBlock.Numbered -> {
-                        Row {
-                            Text("${block.number}.  ", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                            if (inline != null) {
-                                Text(
-                                    inline.annotated,
-                                    inlineContent = inline.content,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = bodySize),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    onTextLayout = onLayout
-                                )
-                            }
-                        }
-                    }
-                    is MdBlock.CodeBlock -> CodeBlockView(block.text)
-                    is MdBlock.MathBlock -> MathBlockView(block.latex)
-                    is MdBlock.Spacer -> Spacer(Modifier.height(4.dp))
                 }
+                is MdBlock.Numbered -> {
+                    Row {
+                        Text("${block.number}.  ", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                        if (inline != null) {
+                            Text(
+                                inline.annotated,
+                                inlineContent = inline.content,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = bodySize),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                onTextLayout = onLayout
+                            )
+                        }
+                    }
+                }
+                is MdBlock.CodeBlock -> CodeBlockView(block.text)
+                is MdBlock.MathBlock -> MathBlockView(block.latex)
+                is MdBlock.Spacer -> Spacer(Modifier.height(4.dp))
             }
         }
     }
-}
-
-private data class PreviewMatch(
-    val blockIndex: Int,
-    val start: Int,
-    val end: Int
-)
-
-private fun findPreviewMatches(inlineRenders: List<InlineRender?>, query: String): List<PreviewMatch> {
-    if (query.isEmpty()) return emptyList()
-    val lowerQuery = query.lowercase()
-    if (lowerQuery.length != query.length) return emptyList()
-    val result = mutableListOf<PreviewMatch>()
-    inlineRenders.forEachIndexed { idx, inline ->
-        val text = inline?.annotated?.text ?: return@forEachIndexed
-        val lowerText = text.lowercase()
-        if (lowerText.length != text.length) return@forEachIndexed
-        var idxFrom = 0
-        while (idxFrom <= lowerText.length - lowerQuery.length) {
-            val i = lowerText.indexOf(lowerQuery, idxFrom)
-            if (i < 0) break
-            result.add(PreviewMatch(idx, i, i + query.length))
-            idxFrom = i + query.length.coerceAtLeast(1)
-        }
-    }
-    return result
 }
 
 @Composable
@@ -363,6 +354,107 @@ private fun rememberInline(text: String, fontSize: TextUnit, color: Color): Inli
         }
         InlineRender(builder.toAnnotatedString(), content)
     }
+}
+
+private data class PreviewMatch(
+    val blockIndex: Int,
+    val start: Int,
+    val end: Int
+)
+
+private fun findPreviewMatches(texts: List<String?>, query: String): List<PreviewMatch> {
+    if (query.isEmpty()) return emptyList()
+    val lowerQuery = query.lowercase()
+    if (lowerQuery.length != query.length) return emptyList()
+    val result = mutableListOf<PreviewMatch>()
+    texts.forEachIndexed { idx, text ->
+        if (text == null) return@forEachIndexed
+        val lowerText = text.lowercase()
+        if (lowerText.length != text.length) return@forEachIndexed
+        var idxFrom = 0
+        while (idxFrom <= lowerText.length - lowerQuery.length) {
+            val i = lowerText.indexOf(lowerQuery, idxFrom)
+            if (i < 0) break
+            result.add(PreviewMatch(idx, i, i + query.length))
+            idxFrom = i + query.length.coerceAtLeast(1)
+        }
+    }
+    return result
+}
+
+/** Mirrors [appendRich] text output without Compose so search runs without rendering blocks. */
+private fun renderedText(source: String, mathEnabled: Boolean): String {
+    val sb = StringBuilder()
+    var i = 0
+    val n = source.length
+    while (i < n) {
+        if (source[i] == '\\' && i + 1 < n && source[i + 1] == '$') {
+            sb.append('$')
+            i += 2
+            continue
+        }
+        if (mathEnabled && source[i] == '$') {
+            val block = source.startsWith("$$", i)
+            val delim = if (block) "$$" else "$"
+            val contentStart = i + delim.length
+            val end = source.indexOf(delim, contentStart)
+            if (end != -1 && isMathCandidate(source, i, end, delim)) {
+                val latex = source.substring(contentStart, end).trim()
+                if (latex.isNotEmpty()) {
+                    sb.append(latex)
+                    i = end + delim.length
+                    continue
+                }
+            }
+            sb.append(source[i])
+            i++
+            continue
+        }
+        if (source.startsWith("<span", i)) {
+            val styleEnd = source.indexOf(">", i)
+            val closeTag = source.indexOf("</span>", i)
+            if (styleEnd != -1 && closeTag != -1 && styleEnd < closeTag) {
+                sb.append(renderedText(source.substring(styleEnd + 1, closeTag), mathEnabled))
+                i = closeTag + "</span>".length
+                continue
+            }
+        }
+        if (source.startsWith("<u>", i) || source.startsWith("<u ", i)) {
+            val closeTag = source.indexOf("</u>", i)
+            if (closeTag != -1) {
+                sb.append(renderedText(source.substring(i + source.substring(i).indexOf('>') + 1, closeTag), mathEnabled))
+                i = closeTag + "</u>".length
+                continue
+            }
+        }
+        if (source.startsWith("**", i)) {
+            val end = source.indexOf("**", i + 2)
+            if (end != -1) {
+                sb.append(renderedText(source.substring(i + 2, end), mathEnabled))
+                i = end + 2
+                continue
+            }
+        }
+        if (source[i] == '`') {
+            val end = source.indexOf('`', i + 1)
+            if (end != -1) {
+                sb.append(source, i + 1, end)
+                i = end + 1
+                continue
+            }
+        }
+        if (source[i] == '*' && (i == 0 || source[i - 1] != '*')) {
+            val end = source.indexOf('*', i + 1)
+            if (end != -1) {
+                sb.append(renderedText(source.substring(i + 1, end), mathEnabled))
+                i = end + 1
+                continue
+            }
+        }
+        sb.append(source[i])
+        i++
+    }
+    return sb.toString()
 }
 
 private sealed class MdBlock {
