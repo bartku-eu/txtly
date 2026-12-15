@@ -1,7 +1,10 @@
 package com.txtly.app.ui.screens.favorites
 
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,8 +50,9 @@ import com.txtly.app.R
 import com.txtly.app.data.model.RecentFile
 import com.txtly.app.data.repository.FavoritesRepository
 import com.txtly.app.ui.components.FileTypeIcon
+import com.txtly.app.ui.components.SwipeableItem
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FavoritesScreen(
     onBack: () -> Unit,
@@ -57,6 +61,12 @@ fun FavoritesScreen(
     val context = LocalContext.current
     val favRepo = remember { FavoritesRepository(context) }
     var favs by remember { mutableStateOf(favRepo.getAll()) }
+
+    fun removeFavorite(f: RecentFile) {
+        favRepo.remove(f.uri)
+        favs = favRepo.getAll()
+        Toast.makeText(context, context.getString(R.string.removed_from_favorites), Toast.LENGTH_SHORT).show()
+    }
 
     Scaffold(
         topBar = {
@@ -80,30 +90,35 @@ fun FavoritesScreen(
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(favs, key = { it.uri }) { f ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth().clickable { onOpenItem(f) },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        SwipeableItem(
+                            onSwipeRight = { removeFavorite(f) },
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                FileTypeIcon(name = f.name, isDirectory = f.isDirectory, modifier = Modifier.padding(end = 12.dp))
-                                Text(f.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                if (f.isGithub) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth().combinedClickable(
+                                    onClick = { onOpenItem(f) },
+                                    onLongClick = { removeFavorite(f) }
+                                ),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                            ) {
+                                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    FileTypeIcon(name = f.name, isDirectory = f.isDirectory, modifier = Modifier.padding(end = 12.dp))
+                                    Text(f.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    if (f.isGithub) {
+                                        Icon(
+                                            painterResource(R.drawable.ic_github),
+                                            contentDescription = "GitHub",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(end = 4.dp).size(16.dp)
+                                        )
+                                    }
                                     Icon(
-                                        painterResource(R.drawable.ic_github),
-                                        contentDescription = "GitHub",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(end = 4.dp).size(16.dp)
+                                        painterResource(R.drawable.ic_star),
+                                        contentDescription = stringResource(R.string.favorites),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                }
-                                Box(
-                                    modifier = Modifier.size(24.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable {
-                                        favRepo.remove(f.uri)
-                                        favs = favRepo.getAll()
-                                    },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("✕", fontSize = 14.sp)
                                 }
                             }
                         }

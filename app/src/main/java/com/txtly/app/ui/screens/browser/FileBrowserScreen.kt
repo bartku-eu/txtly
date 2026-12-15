@@ -1,18 +1,22 @@
 package com.txtly.app.ui.screens.browser
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -21,8 +25,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -66,13 +74,14 @@ import com.txtly.app.data.repository.FavoritesRepository
 import com.txtly.app.ui.components.FileTypeIcon
 import com.txtly.app.ui.components.SearchInputField
 import com.txtly.app.ui.components.SpeedDialAction
+import com.txtly.app.ui.components.SwipeableItem
 import com.txtly.app.data.repository.FileRepository
 import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.screens.settings.SettingsDialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FileBrowserScreen(
     treeUri: String,
@@ -88,7 +97,21 @@ fun FileBrowserScreen(
     val scope = rememberCoroutineScope()
     var showSettings by remember { mutableStateOf(false) }
     var isFavorite by remember { mutableStateOf(favoritesRepo.isFavorite(treeUri)) }
+    var favVersion by remember { mutableStateOf(0) }
+    val favoriteUris = remember(favVersion) { favoritesRepo.getAll().map { it.uri }.toSet() }
     val tree = Uri.parse(treeUri)
+
+    fun toggleFavorite(node: FileNode) {
+        val wasFavorite = favoritesRepo.isFavorite(node.uri)
+        if (wasFavorite) favoritesRepo.remove(node.uri)
+        else favoritesRepo.add(RecentFile(node.uri, node.name, node.isDirectory))
+        favVersion++
+        Toast.makeText(
+            context,
+            context.getString(if (wasFavorite) R.string.removed_from_favorites else R.string.added_to_favorites),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
 
     val rootDoc = remember { fileRepo.rootDocumentUri(tree) }
     val backStack = remember { mutableStateListOf<Pair<Uri, String>>() }
@@ -248,27 +271,31 @@ fun FileBrowserScreen(
                 } else if (searchResults.isEmpty()) {
                     Text(stringResource(R.string.no_results), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
                 } else {
-                    LazyColumn {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         items(searchResults, key = { it.uri }) { node ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    if (node.isDirectory) {
-                                        backStack.add(currentUri to currentName)
-                                        currentUri = Uri.parse(node.uri)
-                                        currentName = node.name
-                                        closeSearch()
-                                    } else {
-                                        onOpenFile(node.uri, node.name)
-                                    }
-                                }.padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            SwipeableItem(
+                                onSwipeRight = { toggleFavorite(node) },
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                FileTypeIcon(
-                                    name = node.name,
-                                    isDirectory = node.isDirectory,
-                                    modifier = Modifier.padding(end = 12.dp)
+                                SearchResultCard(
+                                    node = node,
+                                    isFavorite = favoriteUris.contains(node.uri),
+                                    onClick = {
+                                        if (node.isDirectory) {
+                                            backStack.add(currentUri to currentName)
+                                            currentUri = Uri.parse(node.uri)
+                                            currentName = node.name
+                                            closeSearch()
+                                        } else {
+                                            onOpenFile(node.uri, node.name)
+                                        }
+                                    },
+                                    onLongClick = { toggleFavorite(node) }
                                 )
-                                Text(node.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -278,23 +305,34 @@ fun FileBrowserScreen(
             } else if (error != null) {
                 Text("Error: $error", modifier = Modifier.padding(16.dp))
             } else {
-                LazyColumn {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     items(children, key = { it.uri }) { node ->
-                        FileRow(
-                            node = node,
-                            onClick = {
-                                if (node.isDirectory) {
-                                    backStack.add(currentUri to currentName)
-                                    currentUri = Uri.parse(node.uri)
-                                    currentName = node.name
-                                } else {
-                                    onOpenFile(node.uri, node.name)
-                                }
-                            },
-                            onRename = { renameTarget = node; nameInput = node.name },
-                            onDelete = { deleteTarget = node },
-                            onMove = { moveTarget = node; moveLauncher.launch(null) }
-                        )
+                        SwipeableItem(
+                            onSwipeRight = { toggleFavorite(node) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            FileRow(
+                                node = node,
+                                isFavorite = favoriteUris.contains(node.uri),
+                                onClick = {
+                                    if (node.isDirectory) {
+                                        backStack.add(currentUri to currentName)
+                                        currentUri = Uri.parse(node.uri)
+                                        currentName = node.name
+                                    } else {
+                                        onOpenFile(node.uri, node.name)
+                                    }
+                                },
+                                onLongClick = { toggleFavorite(node) },
+                                onRename = { renameTarget = node; nameInput = node.name },
+                                onDelete = { deleteTarget = node },
+                                onMove = { moveTarget = node; moveLauncher.launch(null) }
+                            )
+                        }
                     }
                 }
             }
@@ -412,36 +450,106 @@ fun FileBrowserScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileRow(
     node: FileNode,
+    isFavorite: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onMove: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Card(
+        modifier = Modifier.fillMaxWidth().combinedClickable(
+            onClick = onClick,
+            onLongClick = onLongClick
+        ),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        FileTypeIcon(
-            name = node.name,
-            isDirectory = node.isDirectory,
-            modifier = Modifier.padding(end = 12.dp)
-        )
-        Column(Modifier.weight(1f)) {
-            Text(node.name, fontWeight = FontWeight.Medium)
-            if (!node.isDirectory) {
-                Text(node.mimeType ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FileTypeIcon(
+                name = node.name,
+                isDirectory = node.isDirectory,
+                modifier = Modifier.padding(end = 12.dp)
+            )
+            Text(
+                node.name,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (isFavorite) {
+                Icon(
+                    painterResource(R.drawable.ic_star),
+                    contentDescription = stringResource(R.string.favorites),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Box {
+                Box(
+                    modifier = Modifier.size(28.dp).clip(CircleShape).clickable { menuExpanded = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("⋮", fontSize = 18.sp)
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { menuExpanded = false; onRename() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menuExpanded = false; onDelete() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.move_to_folder)) }, onClick = { menuExpanded = false; onMove() })
+                }
             }
         }
-        Box {
-            IconButton(onClick = { menuExpanded = true }) { Text("⋮") }
-            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { menuExpanded = false; onRename() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menuExpanded = false; onDelete() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.move_to_folder)) }, onClick = { menuExpanded = false; onMove() })
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SearchResultCard(
+    node: FileNode,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().combinedClickable(
+            onClick = onClick,
+            onLongClick = onLongClick
+        ),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FileTypeIcon(
+                name = node.name,
+                isDirectory = node.isDirectory,
+                modifier = Modifier.padding(end = 12.dp)
+            )
+            Text(
+                node.name,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (isFavorite) {
+                Icon(
+                    painterResource(R.drawable.ic_star),
+                    contentDescription = stringResource(R.string.favorites),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }

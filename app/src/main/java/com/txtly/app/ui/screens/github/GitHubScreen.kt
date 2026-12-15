@@ -62,6 +62,7 @@ import com.txtly.app.data.repository.RecentFilesRepository
 import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.components.FileTypeIcon
 import com.txtly.app.ui.components.SearchInputField
+import com.txtly.app.ui.components.SwipeableItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -519,6 +520,10 @@ fun GitHubScreen(
                                 isDirectory = f.type == "dir"
                             )
                             val isFav = remember(favVersion, entry.uri) { favoritesRepo.isFavorite(entry.uri) }
+                            SwipeableItem(
+                                onSwipeRight = { toggleFavoriteEntry(entry) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                             Card(
                                 modifier = Modifier.fillMaxWidth().combinedClickable(
                                     onClick = { openSearchResult(f) },
@@ -558,6 +563,7 @@ fun GitHubScreen(
                                         )
                                     }
                                 }
+                            }
                             }
                         }
                     }
@@ -629,7 +635,11 @@ fun GitHubScreen(
                             isDirectory = f.type == "dir"
                         )
                         val isFav = remember(favVersion, entry.uri) { favoritesRepo.isFavorite(entry.uri) }
-                        Card(
+                        SwipeableItem(
+                                onSwipeRight = { toggleFavoriteEntry(entry) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                            Card(
                             modifier = Modifier.fillMaxWidth().combinedClickable(
                                 onClick = { fetchContents(currentOwner, currentRepo, currentBranch, f.path) },
                                 onLongClick = { toggleFavoriteEntry(entry) }
@@ -657,6 +667,7 @@ fun GitHubScreen(
                                 }
                             }
                         }
+                            }
                     }
                 }
                 if (currentPath.isNotBlank()) {

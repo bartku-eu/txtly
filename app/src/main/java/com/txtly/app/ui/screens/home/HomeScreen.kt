@@ -90,6 +90,7 @@ import com.txtly.app.data.repository.FileRepository
 import com.txtly.app.data.repository.RecentFilesRepository
 import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.components.FileTypeIcon
+import com.txtly.app.ui.components.SwipeableItem
 import com.txtly.app.ui.components.SpeedDialAction
 import com.txtly.app.ui.screens.settings.SettingsDialog
 import kotlinx.coroutines.Dispatchers
@@ -308,93 +309,55 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     items(filtered, key = { it.uri }) { rf ->
-                        val dismissState = rememberSwipeToDismissBoxState(
-                            confirmValueChange = { value ->
-                                when (value) {
-                                    SwipeToDismissBoxValue.StartToEnd -> {
-                                        toggleFavorite(rf)
-                                        false
-                                    }
-                                    SwipeToDismissBoxValue.EndToStart -> {
-                                        pendingDelete = rf
-                                        false
-                                    }
-                                    else -> false
-                                }
-                            }
-                        )
-                        SwipeToDismissBox(
-                            modifier = Modifier.clipToBounds(),
-                            state = dismissState,
-                            backgroundContent = {
-                                val dir = dismissState.dismissDirection
-                                if (dir != SwipeToDismissBoxValue.Settled) {
-                                    val progress = dismissState.progress
-                                    val color = when (dir) {
-                                        SwipeToDismissBoxValue.StartToEnd -> Color(0xFF2E7D32)
-                                        SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.error
-                                        else -> Color.Transparent
-                                    }
-                                    Box(
-                                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                                        contentAlignment = if (dir == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
-                                    ) {
-                                        if (progress > 0.15f) {
-                                            Text(
-                                                if (dir == SwipeToDismissBoxValue.StartToEnd) "★" else "✕",
-                                                fontSize = if (dir == SwipeToDismissBoxValue.StartToEnd) 28.sp else 22.sp,
-                                                color = if (dir == SwipeToDismissBoxValue.StartToEnd) Color(0xFFFFD600).copy(alpha = progress.coerceIn(0f, 1f)) else Color.White.copy(alpha = progress.coerceIn(0f, 1f))
-                                            )
-                                        }
-                                    }
-                                }
-                            },
-                            content = {
-                                Card(
-                                    modifier = Modifier.fillMaxWidth().combinedClickable(
-                                        onClick = { onOpenItem(rf) },
-                                        onLongClick = { toggleFavorite(rf) }
-                                    ),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        SwipeableItem(
+                            onSwipeRight = { toggleFavorite(rf) },
+                            onSwipeLeft = { pendingDelete = rf },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth().combinedClickable(
+                                    onClick = { onOpenItem(rf) },
+                                    onLongClick = { toggleFavorite(rf) }
+                                ),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        FileTypeIcon(
-                                            name = rf.name,
-                                            isDirectory = rf.isDirectory,
-                                            modifier = Modifier.padding(end = 12.dp)
+                                    FileTypeIcon(
+                                        name = rf.name,
+                                        isDirectory = rf.isDirectory,
+                                        modifier = Modifier.padding(end = 12.dp)
+                                    )
+                                    val displayName = if (rf.isDirectory && (rf.name.isBlank() || rf.name == "Folder")) (resolvedFolderNames[rf.uri] ?: rf.name) else rf.name
+                                    Text(
+                                        displayName,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (rf.isGithub) {
+                                        Icon(
+                                            painterResource(R.drawable.ic_github),
+                                            contentDescription = "GitHub",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(end = 4.dp).size(16.dp)
                                         )
-                                        val displayName = if (rf.isDirectory && (rf.name.isBlank() || rf.name == "Folder")) (resolvedFolderNames[rf.uri] ?: rf.name) else rf.name
-                                        Text(
-                                            displayName,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
+                                    }
+                                    if (favoriteUris.contains(rf.uri)) {
+                                        Icon(
+                                            painterResource(R.drawable.ic_star),
+                                            contentDescription = stringResource(R.string.favorites),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                        if (rf.isGithub) {
-                                            Icon(
-                                                painterResource(R.drawable.ic_github),
-                                                contentDescription = "GitHub",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(end = 4.dp).size(16.dp)
-                                            )
-                                        }
-                                        if (favoriteUris.contains(rf.uri)) {
-                                            Icon(
-                                                painterResource(R.drawable.ic_star),
-                                                contentDescription = stringResource(R.string.favorites),
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
                                     }
                                 }
                             }
-                        )
+                        }
                     }
                 }
             }
