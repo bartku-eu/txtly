@@ -43,6 +43,19 @@ object GitHubApi {
         return GhResponse(code, body, remaining, limit)
     }
 
+    /** Stable cache location for a GitHub file so paths from different repos never collide. */
+    fun cacheFile(context: android.content.Context, owner: String, repo: String, branch: String?, path: String, fallbackName: String): java.io.File {
+        fun safe(segment: String): String {
+            val cleaned = segment.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            return if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") "_" else cleaned
+        }
+        val relative = path.ifBlank { fallbackName }
+            .split('/')
+            .filter { it.isNotBlank() }
+            .joinToString("/") { safe(it) }
+        return java.io.File(context.cacheDir, "github/${safe(owner)}/${safe(repo)}/${safe(branch ?: "default")}/$relative")
+    }
+
     fun parseRepo(input: String): Triple<String, String, String?>? {
         var s = input.trim()
         if (s.isEmpty()) return null

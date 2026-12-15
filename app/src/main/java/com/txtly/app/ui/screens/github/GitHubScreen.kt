@@ -1,8 +1,10 @@
 package com.txtly.app.ui.screens.github
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,11 +47,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
 import android.content.Context
 import android.net.ConnectivityManager
+import android.widget.Toast
 import android.net.NetworkCapabilities
 import com.txtly.app.R
 import com.txtly.app.data.github.GhFile
 import com.txtly.app.data.github.GitHubApi
+import com.txtly.app.data.model.RecentFile
+import com.txtly.app.data.model.RecentFileSource
+import com.txtly.app.data.repository.FavoritesRepository
+import com.txtly.app.data.repository.RecentFilesRepository
 import com.txtly.app.data.repository.SettingsRepository
+import com.txtly.app.ui.components.FileTypeIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,15 +66,44 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Base64
 
-@OptIn(ExperimentalMaterial3Api::class)
+private fun githubUri(owner: String, repo: String, branch: String?, path: String): String =
+    "github://$owner/$repo/${branch ?: ""}/${path.trim('/')}"
+
+private fun githubEntry(
+    owner: String,
+    repo: String,
+    branch: String?,
+    path: String,
+    name: String,
+    isDirectory: Boolean
+): RecentFile = RecentFile(
+    uri = githubUri(owner, repo, branch, path),
+    name = name,
+    isDirectory = isDirectory,
+    source = RecentFileSource.GITHUB,
+    repoOwner = owner,
+    repoName = repo,
+    branch = branch,
+    repoPath = path.trim('/')
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun GitHubScreen(
     onBack: () -> Unit,
-    onOpenFile: (String, String) -> Unit
+    onOpenFile: (String, RecentFile) -> Unit,
+    initialOwner: String? = null,
+    initialRepo: String? = null,
+    initialBranch: String? = null,
+    initialPath: String? = null,
+    openFileOnLoad: Boolean = false
 ) {
     val context = LocalContext.current
     val settingsRepo = remember { SettingsRepository(context) }
+    val recentRepo = remember { RecentFilesRepository(context) }
+    val favoritesRepo = remember { FavoritesRepository(context) }
     val scope = rememberCoroutineScope()
+    var favVersion by remember { mutableStateOf(0) }
 
     var input by remember { mutableStateOf(settingsRepo.githubLastRepo ?: "") }
     var loading by remember { mutableStateOf(false) }
@@ -82,6 +119,17 @@ fun GitHubScreen(
     var showSignIn by remember { mutableStateOf(false) }
     var tokenInput by remember { mutableStateOf(settingsRepo.githubToken ?: "") }
     var recentRepos by remember { mutableStateOf(settingsRepo.githubRecentRepos) }
+
+    fun toggleFavoriteEntry(entry: RecentFile) {
+        val wasFavorite = favoritesRepo.isFavorite(entry.uri)
+        if (wasFavorite) favoritesRepo.remove(entry.uri) else favoritesRepo.add(entry)
+        favVersion++
+        Toast.makeText(
+            context,
+            context.getString(if (wasFavorite) R.string.removed_from_favorites else R.string.added_to_favorites),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
 
     fun updateRate(remaining: String?) {
         remaining?.toIntOrNull()?.let { rateRemaining = it }
@@ -141,9 +189,19 @@ fun GitHubScreen(
                             val content = obj.optString("content").replace("\n", "")
                             val decoded = String(Base64.getDecoder().decode(content), Charsets.UTF_8)
                             val name = obj.optString("name")
-                            val cache = File(context.cacheDir, "github_$name")
+                            val filePath = obj.optString("path").ifBlank { path }
+                            val cache = GitHubApi.cacheFile(context, owner, repo, br, filePath, name)
+                            cache.parentFile?.mkdirs()
                             cache.writeText(decoded)
-                            return@withContext FetchOutcome(isFile = true, uri = cache.absolutePath.let { "file://$it" }, name = name, remaining = r.remaining, limit = r.limit)
+                            return@withContext FetchOutcome(
+                                isFile = true,
+                                uri = cache.absolutePath.let { "file://$it" },
+                                name = name,
+                                branch = br,
+                                path = filePath,
+                                remaining = r.remaining,
+                                limit = r.limit
+                            )
                         }
                     }
                     val arr = JSONArray(body)
@@ -165,7 +223,19 @@ fun GitHubScreen(
 
                 updateRate(outcome.remaining)
                 if (outcome.isFile) {
-                    outcome.uri?.let { u -> outcome.name?.let { n -> onOpenFile(u, n) } }
+                    val u = outcome.uri
+                    val n = outcome.name
+                    if (u != null && n != null) {
+                        val entry = githubEntry(
+                            owner = owner,
+                            repo = repo,
+                            branch = outcome.branch ?: branch,
+                            path = outcome.path ?: path,
+                            name = n,
+                            isDirectory = false
+                        )
+                        onOpenFile(u, entry)
+                    }
                     loading = false
                     return@launch
                 } else {
@@ -177,6 +247,18 @@ fun GitHubScreen(
                     val updated = (listOf(entry) + settingsRepo.githubRecentRepos.filter { !it.startsWith("$owner/$repo|") && it != "$owner/$repo" }).take(10)
                     settingsRepo.githubRecentRepos = updated
                     recentRepos = updated
+                    val folderPath = (outcome.path ?: "").trim('/')
+                    val folderName = if (folderPath.isBlank()) repo else folderPath.substringAfterLast('/')
+                    recentRepo.add(
+                        githubEntry(
+                            owner = owner,
+                            repo = repo,
+                            branch = outcome.branch,
+                            path = folderPath,
+                            name = folderName,
+                            isDirectory = true
+                        )
+                    )
                 }
             } catch (e: Exception) {
                 val msg = e.message ?: e.toString()
@@ -224,6 +306,16 @@ fun GitHubScreen(
         }
     }
 
+    LaunchedEffect(initialOwner, initialRepo) {
+        if (!initialOwner.isNullOrBlank() && !initialRepo.isNullOrBlank()) {
+            input = "$initialOwner/$initialRepo"
+            currentOwner = initialOwner
+            currentRepo = initialRepo
+            val targetPath = initialPath.orEmpty()
+            fetchContents(initialOwner, initialRepo, initialBranch, targetPath)
+        }
+    }
+
     LaunchedEffect(refreshKey, token) {
         if (!isNetworkAvailable()) return@LaunchedEffect
         try {
@@ -248,6 +340,15 @@ fun GitHubScreen(
         else stringResource(R.string.github_requests_authenticated, remaining)
     } ?: "…"
 
+    val currentFolderEntry = if (currentOwner.isNotBlank() && currentRepo.isNotBlank() && currentBranch != null) {
+        val folderPath = currentPath.trim('/')
+        val folderName = if (folderPath.isBlank()) currentRepo else folderPath.substringAfterLast('/')
+        githubEntry(currentOwner, currentRepo, currentBranch, folderPath, folderName, true)
+    } else null
+    val currentFolderFavorite = remember(favVersion, currentFolderEntry?.uri) {
+        currentFolderEntry != null && favoritesRepo.isFavorite(currentFolderEntry.uri)
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -257,6 +358,19 @@ fun GitHubScreen(
                 navigationIcon = {
                     IconButton(onClick = { handleBack() }) {
                         Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    if (currentFolderEntry != null) {
+                        IconButton(onClick = { toggleFavoriteEntry(currentFolderEntry) }) {
+                            Icon(
+                                painterResource(if (currentFolderFavorite) R.drawable.ic_star else R.drawable.ic_star_outline),
+                                contentDescription = stringResource(
+                                    if (currentFolderFavorite) R.string.remove_from_favorites else R.string.add_to_favorites
+                                ),
+                                tint = if (currentFolderFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             )
@@ -338,18 +452,41 @@ fun GitHubScreen(
                 Spacer(Modifier.height(8.dp))
                 LazyColumn {
                     items(files, key = { it.path }) { f ->
+                        val entry = githubEntry(
+                            owner = currentOwner,
+                            repo = currentRepo,
+                            branch = currentBranch,
+                            path = f.path,
+                            name = f.name,
+                            isDirectory = f.type == "dir"
+                        )
+                        val isFav = remember(favVersion, entry.uri) { favoritesRepo.isFavorite(entry.uri) }
                         Row(
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                if (f.type == "dir") {
-                                    fetchContents(currentOwner, currentRepo, currentBranch, f.path)
-                                } else {
-                                    fetchContents(currentOwner, currentRepo, currentBranch, f.path)
-                                }
-                            }.padding(vertical = 8.dp),
+                            modifier = Modifier.fillMaxWidth().combinedClickable(
+                                onClick = { fetchContents(currentOwner, currentRepo, currentBranch, f.path) },
+                                onLongClick = { toggleFavoriteEntry(entry) }
+                            ).padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(if (f.type == "dir") "📁" else "📄", modifier = Modifier.padding(end = 8.dp))
+                            FileTypeIcon(
+                                name = f.name,
+                                isDirectory = f.type == "dir",
+                                modifier = Modifier.padding(end = 8.dp)
+                            )
                             Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            IconButton(
+                                onClick = { toggleFavoriteEntry(entry) },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    painterResource(if (isFav) R.drawable.ic_star else R.drawable.ic_star_outline),
+                                    contentDescription = stringResource(
+                                        if (isFav) R.string.remove_from_favorites else R.string.add_to_favorites
+                                    ),
+                                    tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                     }
                 }

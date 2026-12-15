@@ -115,6 +115,7 @@ fun EditorScreen(
     folderUri: String? = null,
     external: Boolean = false,
     readOnly: Boolean = false,
+    githubMeta: RecentFile? = null,
     onBack: () -> Unit,
     onOpenFile: (String, String, String?) -> Unit = { _, _, _ -> }
 ) {
@@ -133,6 +134,9 @@ fun EditorScreen(
     var exitAfterSaveAs by remember { mutableStateOf(false) }
     var showReadOnlyDialog by remember { mutableStateOf(false) }
     var readOnlyThenExit by remember { mutableStateOf(false) }
+    var githubSource by remember { mutableStateOf(githubMeta) }
+    var showGithubCopyDialog by remember { mutableStateOf(false) }
+    var githubCopyThenExit by remember { mutableStateOf(false) }
     val extension = currentName.substringAfterLast('.', "").lowercase()
     val folderName = folderUri?.let { runCatching { fileRepo.displayName(Uri.parse(it)) }.getOrNull() } ?: "Folder"
     var textFieldValue by remember { mutableStateOf(TextFieldValue("")) }
@@ -263,12 +267,16 @@ fun EditorScreen(
             val content = fileRepo.readText(uri)
             textFieldValue = TextFieldValue(content)
             originalText = content
-            if (!external || fileRepo.isPersistedUri(uri)) {
+            val meta = githubMeta
+            if (meta != null) {
+                recentRepo.add(meta.copy(name = currentName))
+                Toast.makeText(context, context.getString(R.string.github_copy_notice), Toast.LENGTH_LONG).show()
+            } else if (!external || fileRepo.isPersistedUri(uri)) {
                 recentRepo.add(RecentFile(currentUri, currentName, false))
             }
         } catch (e: Exception) {
             error = if (e is SecurityException) context.getString(R.string.error_no_access) else e.message
-            recentRepo.remove(currentUri)
+            recentRepo.remove(githubMeta?.uri ?: currentUri)
         }
         loading = false
         refreshWritable()
@@ -332,6 +340,13 @@ fun EditorScreen(
     }
 
     fun saveCurrent(thenExit: Boolean) {
+        val meta = githubSource
+        if (meta != null) {
+            if (thenExit) showUnsavedDialog = false
+            githubCopyThenExit = thenExit
+            showGithubCopyDialog = true
+            return
+        }
         scope.launch {
             saving = true
             val saved = try {
@@ -370,6 +385,7 @@ fun EditorScreen(
                 fileRepo.persistUriPermission(target, read = true, write = true)
                 currentUri = target.toString()
                 currentName = fileRepo.displayName(target) ?: currentName
+                githubSource = null
                 writable = true
                 originalText = textFieldValue.text
                 recentRepo.add(RecentFile(target.toString(), currentName, false))
@@ -394,7 +410,7 @@ fun EditorScreen(
 
     val hasUnsavedChanges = originalText != null && textFieldValue.text != originalText
 
-    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showSettings && !showQuickAppearance && !showFabMenu && !showUnsavedDialog && !showReadOnlyDialog) {
+    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showSettings && !showQuickAppearance && !showFabMenu && !showUnsavedDialog && !showReadOnlyDialog && !showGithubCopyDialog) {
         showUnsavedDialog = true
     }
 
@@ -416,6 +432,14 @@ fun EditorScreen(
                 Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp))
             }
             Text(currentName, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = 20.sp, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+            if (githubSource != null) {
+                Icon(
+                    painterResource(R.drawable.ic_github),
+                    contentDescription = "GitHub",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 4.dp).size(18.dp)
+                )
+            }
             if (!writable) {
                 IconButton(onClick = {
                     readOnlyThenExit = false
@@ -612,10 +636,11 @@ fun EditorScreen(
                                 showQuickAppearance = true
                                 showFabMenu = false
                             }
-                            val favUri = currentUri
-                            val isFav = favoritesRepo.isFavorite(favUri)
+                            val favEntry = githubSource?.copy(name = currentName)
+                                ?: RecentFile(currentUri, currentName, false)
+                            val isFav = favoritesRepo.isFavorite(favEntry.uri)
                             MenuRow(if (isFav) stringResource(R.string.remove_from_favorites) else stringResource(R.string.add_to_favorites), R.drawable.ic_star) {
-                                if (isFav) favoritesRepo.remove(favUri) else favoritesRepo.add(RecentFile(favUri, currentName, false))
+                                if (isFav) favoritesRepo.remove(favEntry.uri) else favoritesRepo.add(favEntry)
                                 showFabMenu = false
                             }
                         }
@@ -778,6 +803,25 @@ fun EditorScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showReadOnlyDialog = false; readOnlyThenExit = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+
+    if (showGithubCopyDialog) {
+        AlertDialog(
+            onDismissRequest = { showGithubCopyDialog = false; githubCopyThenExit = false },
+            title = { Text(stringResource(R.string.github_copy_title)) },
+            text = { Text(stringResource(R.string.github_copy_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showGithubCopyDialog = false
+                    saveAs(thenExit = githubCopyThenExit)
+                }) { Text(stringResource(R.string.save_copy)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showGithubCopyDialog = false; githubCopyThenExit = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
         )
     }

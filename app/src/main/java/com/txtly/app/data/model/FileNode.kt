@@ -8,10 +8,3 @@ data class FileNode(
     val size: Long = 0L,
     val lastModified: Long = 0L
 )
-
-data class RecentFile(
-    val uri: String,
-    val name: String,
-    val isDirectory: Boolean,
-    val lastOpened: Long = System.currentTimeMillis()
-)

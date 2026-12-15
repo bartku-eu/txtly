@@ -132,4 +132,9 @@
     <string name="no_results">Brak wyników</string>
     <string name="added_to_favorites">Dodano do ulubionych</string>
     <string name="removed_from_favorites">Usunięto z ulubionych</string>
+    <string name="filter_github">GitHub</string>
+    <string name="github_copy_notice">Plik z GitHuba — zapis utworzy kopię na tym urządzeniu.</string>
+    <string name="github_copy_title">Plik z GitHuba</string>
+    <string name="github_copy_message">Zmiany nie zostaną wysłane do repozytorium. Zostanie utworzona kopia na tym urządzeniu.</string>
+    <string name="save_copy">Zapisz kopię…</string>
 </resources>

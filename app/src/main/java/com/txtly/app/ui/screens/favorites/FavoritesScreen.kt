@@ -52,8 +52,7 @@ import com.txtly.app.ui.components.FileTypeIcon
 @Composable
 fun FavoritesScreen(
     onBack: () -> Unit,
-    onOpenFile: (String, String) -> Unit,
-    onOpenFolder: (String, String) -> Unit
+    onOpenItem: (RecentFile) -> Unit
 ) {
     val context = LocalContext.current
     val favRepo = remember { FavoritesRepository(context) }
@@ -82,15 +81,21 @@ fun FavoritesScreen(
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(favs, key = { it.uri }) { f ->
                         Card(
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                if (f.isDirectory) onOpenFolder(f.uri, f.name) else onOpenFile(f.uri, f.name)
-                            },
+                            modifier = Modifier.fillMaxWidth().clickable { onOpenItem(f) },
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                         ) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 FileTypeIcon(name = f.name, isDirectory = f.isDirectory, modifier = Modifier.padding(end = 12.dp))
                                 Text(f.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                if (f.isGithub) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_github),
+                                        contentDescription = "GitHub",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(end = 4.dp).size(16.dp)
+                                    )
+                                }
                                 Box(
                                     modifier = Modifier.size(24.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable {
                                         favRepo.remove(f.uri)

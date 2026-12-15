@@ -87,8 +87,7 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
-    onOpenFile: (String, String) -> Unit,
-    onOpenFolder: (String, String) -> Unit,
+    onOpenItem: (RecentFile) -> Unit,
     onOpenGitHub: () -> Unit = {},
     onOpenFavorites: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
@@ -138,9 +137,10 @@ fun HomeScreen(
         if (uri != null) {
             fileRepo.persistUriPermission(uri)
             val name = fileRepo.displayName(uri) ?: "file"
-            recentRepo.add(RecentFile(uri.toString(), name, false))
+            val entry = RecentFile(uri.toString(), name, false)
+            recentRepo.add(entry)
             recents = recentRepo.getAll()
-            onOpenFile(uri.toString(), name)
+            onOpenItem(entry)
         }
     }
 
@@ -149,9 +149,10 @@ fun HomeScreen(
             fileRepo.persistUriPermission(uri)
             val name = fileRepo.displayName(uri) ?: "Folder"
             settingsRepo.lastFolderUri = uri.toString()
-            recentRepo.add(RecentFile(uri.toString(), name, true))
+            val entry = RecentFile(uri.toString(), name, true)
+            recentRepo.add(entry)
             recents = recentRepo.getAll()
-            onOpenFolder(uri.toString(), name)
+            onOpenItem(entry)
         }
     }
 
@@ -166,6 +167,7 @@ fun HomeScreen(
             val ext = rf.name.substringAfterLast('.', "").lowercase()
             val matchesType = when (selectedFilter) {
                 HomeFilter.All, HomeFilter.Favorites -> true
+                HomeFilter.GitHub -> rf.isGithub
                 HomeFilter.Markdown -> !rf.isDirectory && (ext == "md" || ext == "markdown")
                 HomeFilter.Scripts -> !rf.isDirectory && ext in homeScriptExtensions
                 HomeFilter.Folders -> rf.isDirectory
@@ -280,6 +282,12 @@ fun HomeScreen(
                     onClick = { selectedFilter = HomeFilter.Favorites }
                 )
                 HomeFilterChip(
+                    label = stringResource(R.string.filter_github),
+                    selected = selectedFilter == HomeFilter.GitHub,
+                    leadingIcon = R.drawable.ic_github,
+                    onClick = { selectedFilter = HomeFilter.GitHub }
+                )
+                HomeFilterChip(
                     label = stringResource(R.string.filter_markdown),
                     selected = selectedFilter == HomeFilter.Markdown,
                     onClick = { selectedFilter = HomeFilter.Markdown }
@@ -356,9 +364,7 @@ fun HomeScreen(
                             content = {
                                 Card(
                                     modifier = Modifier.fillMaxWidth().combinedClickable(
-                                        onClick = {
-                                            if (rf.isDirectory) onOpenFolder(rf.uri, rf.name) else onOpenFile(rf.uri, rf.name)
-                                        },
+                                        onClick = { onOpenItem(rf) },
                                         onLongClick = { toggleFavorite(rf) }
                                     ),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
@@ -381,6 +387,14 @@ fun HomeScreen(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
                                         )
+                                        if (rf.isGithub) {
+                                            Icon(
+                                                painterResource(R.drawable.ic_github),
+                                                contentDescription = "GitHub",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(end = 4.dp).size(16.dp)
+                                            )
+                                        }
                                         if (favoriteUris.contains(rf.uri)) {
                                             Icon(
                                                 painterResource(R.drawable.ic_star),
@@ -417,7 +431,7 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier.fillMaxWidth().clickable {
                                     showFavorites = false
-                                    if (f.isDirectory) onOpenFolder(f.uri, f.name) else onOpenFile(f.uri, f.name)
+                                    onOpenItem(f)
                                 }.padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -475,7 +489,7 @@ private val homeScriptExtensions = setOf(
     "sh", "bash", "zsh", "ksh", "fish", "bat", "cmd", "ps1", "py", "js", "ts"
 )
 
-private enum class HomeFilter { All, Favorites, Markdown, Scripts, Folders }
+private enum class HomeFilter { All, Favorites, GitHub, Markdown, Scripts, Folders }
 
 @Composable
 private fun HomeFilterChip(

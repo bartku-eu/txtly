@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.txtly.app.data.model.RecentFile
 import com.txtly.app.ui.screens.browser.FileBrowserScreen
 import com.txtly.app.ui.screens.editor.EditorScreen
 import com.txtly.app.ui.screens.favorites.FavoritesScreen
@@ -30,6 +31,22 @@ fun AppNavHost(
     }
     var handledRequest by remember { mutableStateOf(initial) }
     val current = backStack.last()
+
+    fun openItem(item: RecentFile) {
+        when {
+            item.isGithub -> backStack.add(
+                Screen.GitHub(
+                    owner = item.repoOwner,
+                    repo = item.repoName,
+                    branch = item.branch,
+                    path = item.repoPath,
+                    openFile = !item.isDirectory
+                )
+            )
+            item.isDirectory -> backStack.add(Screen.Browser(item.uri, item.name))
+            else -> backStack.add(Screen.Editor(item.uri, item.name, null))
+        }
+    }
 
     LaunchedEffect(pendingOpen) {
         val request = pendingOpen ?: return@LaunchedEffect
@@ -54,9 +71,8 @@ fun AppNavHost(
 
     when (val s = current) {
         is Screen.Home -> HomeScreen(
-            onOpenFile = { uri, name -> backStack.add(Screen.Editor(uri, name, null)) },
-            onOpenFolder = { uri, name -> backStack.add(Screen.Browser(uri, name)) },
-            onOpenGitHub = { backStack.add(Screen.GitHub) },
+            onOpenItem = { openItem(it) },
+            onOpenGitHub = { backStack.add(Screen.GitHub()) },
             onOpenFavorites = { backStack.add(Screen.Favorites) },
             onOpenSettings = { backStack.add(Screen.Settings) }
         )
@@ -65,8 +81,7 @@ fun AppNavHost(
         )
         is Screen.Favorites -> FavoritesScreen(
             onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
-            onOpenFile = { uri, name -> backStack.add(Screen.Editor(uri, name, null)) },
-            onOpenFolder = { uri, name -> backStack.add(Screen.Browser(uri, name)) }
+            onOpenItem = { openItem(it) }
         )
         is Screen.Browser -> FileBrowserScreen(
             treeUri = s.treeUri,
@@ -81,6 +96,7 @@ fun AppNavHost(
             folderUri = s.folderUri,
             external = s.external,
             readOnly = s.readOnly,
+            githubMeta = s.githubMeta,
             onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
             onOpenFile = { uri, name, folder ->
                 if (backStack.lastOrNull() is Screen.Editor) backStack.removeLastOrNull()
@@ -89,7 +105,14 @@ fun AppNavHost(
         )
         is Screen.GitHub -> GitHubScreen(
             onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
-            onOpenFile = { uri, name -> backStack.add(Screen.Editor(uri, name, null)) }
+            onOpenFile = { cacheUri, recent ->
+                backStack.add(Screen.Editor(cacheUri, recent.name, null, githubMeta = recent))
+            },
+            initialOwner = s.owner,
+            initialRepo = s.repo,
+            initialBranch = s.branch,
+            initialPath = s.path,
+            openFileOnLoad = s.openFile
         )
     }
 }

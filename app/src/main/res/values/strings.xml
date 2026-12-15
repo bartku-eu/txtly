@@ -132,4 +132,9 @@
     <string name="no_results">No results</string>
     <string name="added_to_favorites">Added to favorites</string>
     <string name="removed_from_favorites">Removed from favorites</string>
+    <string name="filter_github">GitHub</string>
+    <string name="github_copy_notice">GitHub file — saving will create a copy on this device.</string>
+    <string name="github_copy_title">File from GitHub</string>
+    <string name="github_copy_message">Changes are not sent to the repository. A copy will be created on this device.</string>
+    <string name="save_copy">Save copy…</string>
 </resources>
