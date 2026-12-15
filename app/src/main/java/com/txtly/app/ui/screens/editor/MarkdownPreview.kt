@@ -45,7 +45,7 @@ import com.txtly.app.ui.theme.AppearanceManager
 private val DiagramFont = FontFamily(Font(R.font.dejavu_sans_mono))
 
 @Composable
-fun MarkdownPreview(text: String, modifier: Modifier = Modifier) {
+fun MarkdownPreview(text: String, modifier: Modifier = Modifier, searchQuery: String = "") {
     val blocks = rememberBlocks(text)
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -63,7 +63,8 @@ fun MarkdownPreview(text: String, modifier: Modifier = Modifier) {
                     val inline = rememberInline(
                         text = block.text,
                         fontSize = size,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        searchQuery = searchQuery
                     )
                     Text(
                         inline.annotated,
@@ -82,7 +83,8 @@ fun MarkdownPreview(text: String, modifier: Modifier = Modifier) {
                     val inline = rememberInline(
                         text = block.text,
                         fontSize = fontSize,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        searchQuery = searchQuery
                     )
                     Text(
                         inline.annotated,
@@ -96,7 +98,8 @@ fun MarkdownPreview(text: String, modifier: Modifier = Modifier) {
                     val inline = rememberInline(
                         text = block.text,
                         fontSize = fontSize,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        searchQuery = searchQuery
                     )
                     Row {
                         Text("•  ", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
@@ -113,7 +116,8 @@ fun MarkdownPreview(text: String, modifier: Modifier = Modifier) {
                     val inline = rememberInline(
                         text = block.text,
                         fontSize = fontSize,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        searchQuery = searchQuery
                     )
                     Row {
                         Text("${block.number}.  ", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
@@ -203,7 +207,7 @@ private data class InlineRender(
 )
 
 @Composable
-private fun rememberInline(text: String, fontSize: TextUnit, color: Color): InlineRender {
+private fun rememberInline(text: String, fontSize: TextUnit, color: Color, searchQuery: String = ""): InlineRender {
     val density = LocalDensity.current
     val sizePx = with(density) { fontSize.toPx() }
     val argb = color.toArgb()
@@ -211,7 +215,7 @@ private fun rememberInline(text: String, fontSize: TextUnit, color: Color): Inli
     val densityScale = density.density
     val fontScale = density.fontScale
 
-    return remember(text, sizePx, argb, mathEnabled, densityScale, fontScale) {
+    return remember(text, sizePx, argb, mathEnabled, densityScale, fontScale, searchQuery) {
         val builder = AnnotatedString.Builder()
         val content = linkedMapOf<String, InlineTextContent>()
         val spPerPx = 1f / (densityScale * fontScale)
@@ -234,8 +238,30 @@ private fun rememberInline(text: String, fontSize: TextUnit, color: Color): Inli
             builder.appendInlineContent(id, latex)
             true
         }
-        InlineRender(builder.toAnnotatedString(), content)
+        val result = highlightSearch(builder.toAnnotatedString(), searchQuery)
+        InlineRender(result, content)
     }
+}
+
+private fun highlightSearch(annotated: AnnotatedString, query: String): AnnotatedString {
+    if (query.isEmpty()) return annotated
+    val text = annotated.text
+    val lowerQuery = query.lowercase()
+    val lowerText = text.lowercase()
+    if (lowerQuery.length != query.length) {
+        // Case folding changed lengths (rare exotic characters) - skip highlighting.
+        return annotated
+    }
+    var idx = 0
+    var builder: AnnotatedString.Builder? = null
+    while (idx <= lowerText.length - lowerQuery.length) {
+        val i = lowerText.indexOf(lowerQuery, idx)
+        if (i < 0) break
+        if (builder == null) builder = AnnotatedString.Builder(annotated)
+        builder.addStyle(SpanStyle(background = Color(0x55FFEB3B)), i, i + query.length)
+        idx = i + query.length.coerceAtLeast(1)
+    }
+    return builder?.toAnnotatedString() ?: annotated
 }
 
 private sealed class MdBlock {

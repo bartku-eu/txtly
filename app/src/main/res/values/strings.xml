@@ -120,4 +120,7 @@
     <string name="file_access_read_only">Read-only — saving needs permission</string>
     <string name="manage_access">Manage access</string>
     <string name="read_only_message_provider">This file cannot be written in place (for example a cloud document). Save your changes as a copy.</string>
+    <string name="previous">Previous</string>
+    <string name="export_pdf_desc">Print-ready document</string>
+    <string name="export_html_desc">Formatted web page</string>
 </resources>

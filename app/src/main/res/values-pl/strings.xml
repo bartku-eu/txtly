@@ -120,4 +120,7 @@
     <string name="file_access_read_only">Tylko odczyt — zapis wymaga zgody</string>
     <string name="manage_access">Zarządzaj dostępem</string>
     <string name="read_only_message_provider">Tego pliku nie można zapisać w oryginale (np. dokument w chmurze). Zapisz zmiany jako kopię.</string>
+    <string name="previous">Poprzedni</string>
+    <string name="export_pdf_desc">Dokument gotowy do druku</string>
+    <string name="export_html_desc">Sformatowana strona internetowa</string>
 </resources>

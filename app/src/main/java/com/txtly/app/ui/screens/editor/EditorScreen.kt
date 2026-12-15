@@ -42,6 +42,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +73,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -213,6 +217,39 @@ fun EditorScreen(
             }
             list
         }
+    }
+
+    LaunchedEffect(matches.size) {
+        if (currentMatch >= matches.size) currentMatch = 0
+    }
+
+    fun selectMatch(index: Int) {
+        val m = matches.getOrNull(index) ?: return
+        if (!previewMode) {
+            textFieldValue = textFieldValue.copy(
+                selection = TextRange(m.first, (m.last + 1).coerceAtMost(textFieldValue.text.length))
+            )
+        }
+    }
+
+    fun goToMatch(delta: Int) {
+        if (matches.isEmpty()) return
+        currentMatch = ((currentMatch + delta) % matches.size + matches.size) % matches.size
+        selectMatch(currentMatch)
+    }
+
+    fun replaceOne() {
+        if (findQuery.isEmpty() || matches.isEmpty()) return
+        val i = currentMatch.coerceIn(0, matches.lastIndex)
+        val r = matches[i]
+        textFieldValue = TextFieldValue(textFieldValue.text.replaceRange(r, replaceQuery))
+        currentMatch = 0
+    }
+
+    fun replaceAll() {
+        if (findQuery.isEmpty()) return
+        textFieldValue = TextFieldValue(textFieldValue.text.replace(findQuery, replaceQuery, ignoreCase = true))
+        currentMatch = 0
     }
 
     var loadToken by remember { mutableStateOf(0) }
@@ -394,6 +431,23 @@ fun EditorScreen(
                 }
             }
         }
+        if (showFind) {
+            InlineSearchBar(
+                findQuery = findQuery,
+                onFindQueryChange = { findQuery = it; currentMatch = 0 },
+                replaceQuery = replaceQuery,
+                onReplaceQueryChange = { replaceQuery = it },
+                replaceMode = replaceMode,
+                onToggleReplaceMode = { replaceMode = !replaceMode },
+                matchCount = matches.size,
+                currentMatch = currentMatch,
+                onPrev = { goToMatch(-1) },
+                onNext = { goToMatch(1) },
+                onReplaceOne = { replaceOne() },
+                onReplaceAll = { replaceAll() },
+                onClose = { showFind = false }
+            )
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (loading) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -403,7 +457,7 @@ fun EditorScreen(
             } else if (error != null) {
                 Text(stringResource(R.string.error_prefix, error ?: ""), modifier = Modifier.padding(16.dp))
             } else if (previewMode) {
-                MarkdownPreview(text = textFieldValue.text, modifier = Modifier.fillMaxSize().padding(12.dp))
+                MarkdownPreview(text = textFieldValue.text, modifier = Modifier.fillMaxSize().padding(12.dp), searchQuery = if (showFind) findQuery else "")
             } else {
                 Box(Modifier.fillMaxSize().blur(if (drawerOpen) 2.dp else 0.dp)) {
                     Column(Modifier.fillMaxSize()) {
@@ -462,7 +516,7 @@ fun EditorScreen(
                             modifier = Modifier.fillMaxSize().padding(12.dp),
                             textStyle = CodeTextStyle.merge(TextStyle(color = MaterialTheme.colorScheme.onSurface)),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            visualTransformation = HighlightTransformation(extension, findQuery, currentMatch, matches)
+                            visualTransformation = HighlightTransformation(extension, if (showFind) findQuery else "", currentMatch, if (showFind) matches else emptyList())
                         )
                     }
                     if (showColorRow) {
@@ -627,77 +681,42 @@ fun EditorScreen(
             }
         }
 
-    if (showFind) {
-        AlertDialog(
-            onDismissRequest = { showFind = false },
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-            title = { Text(stringResource(R.string.find)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { replaceMode = false }) { Text(stringResource(R.string.find)) }
-                        TextButton(onClick = { replaceMode = true }) { Text(stringResource(R.string.replace)) }
-                    }
-                    OutlinedTextField(
-                        value = findQuery,
-                        onValueChange = { findQuery = it; currentMatch = 0 },
-                        label = { Text(stringResource(R.string.find)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
-                    )
-                    if (replaceMode) {
-                        OutlinedTextField(
-                            value = replaceQuery,
-                            onValueChange = { replaceQuery = it },
-                            label = { Text(stringResource(R.string.replace)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
-                        )
-                    }
-                    Text(stringResource(R.string.matches, matches.size), style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = {
-                            if (matches.isNotEmpty()) currentMatch = (currentMatch + 1) % matches.size
-                        }) { Text(stringResource(R.string.next)) }
-                        if (replaceMode) {
-                            TextButton(onClick = {
-                                if (findQuery.isNotEmpty() && matches.isNotEmpty()) {
-                                    val i = currentMatch.coerceIn(0, matches.lastIndex)
-                                    val r = matches[i]
-                                    val newText = textFieldValue.text.replaceRange(r, replaceQuery)
-                                    textFieldValue = TextFieldValue(newText)
-                                }
-                            }) { Text(stringResource(R.string.replace_one)) }
-                            TextButton(onClick = {
-                                if (findQuery.isNotEmpty()) {
-                                    val newText = textFieldValue.text.replace(findQuery, replaceQuery, ignoreCase = true)
-                                    textFieldValue = TextFieldValue(newText)
-                                }
-                            }) { Text(stringResource(R.string.replace_all)) }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showFind = false }) { Text(stringResource(R.string.close)) }
-            }
-        )
-    }
-
     if (showExportDialog) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showExportDialog = false },
-            title = { Text(stringResource(R.string.export)) },
-            text = {
-                Column {
-                    TextButton(onClick = { exportPdf(); showExportDialog = false }) { Text("PDF") }
-                    TextButton(onClick = { exportHtml(); showExportDialog = false }) { Text("HTML") }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showExportDialog = false }) { Text(stringResource(R.string.close)) } }
-        )
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                Text(
+                    stringResource(R.string.export),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.export_pdf)) },
+                    supportingContent = { Text(stringResource(R.string.export_pdf_desc)) },
+                    leadingContent = {
+                        Icon(painterResource(R.drawable.ic_file), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    },
+                    modifier = Modifier.clickable {
+                        showExportDialog = false
+                        exportPdf()
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.export_html)) },
+                    supportingContent = { Text(stringResource(R.string.export_html_desc)) },
+                    leadingContent = {
+                        Icon(painterResource(R.drawable.ic_file), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    },
+                    modifier = Modifier.clickable {
+                        showExportDialog = false
+                        exportHtml()
+                    }
+                )
+            }
+        }
     }
 
     if (showUnsavedDialog) {
@@ -801,6 +820,7 @@ private fun FormatClickable(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
     content: @Composable () -> Unit
 ) {
@@ -810,6 +830,7 @@ private fun FormatClickable(
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(
+                enabled = enabled,
                 interactionSource = interaction,
                 indication = ripple(bounded = true, color = MaterialTheme.colorScheme.primary),
                 onClick = onClick
@@ -852,5 +873,141 @@ private fun CompactIconButton(iconRes: Int, description: String, onClick: () -> 
         contentPadding = PaddingValues(0.dp)
     ) {
         Icon(painterResource(iconRes), contentDescription = description, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun InlineSearchBar(
+    findQuery: String,
+    onFindQueryChange: (String) -> Unit,
+    replaceQuery: String,
+    onReplaceQueryChange: (String) -> Unit,
+    replaceMode: Boolean,
+    onToggleReplaceMode: () -> Unit,
+    matchCount: Int,
+    currentMatch: Int,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onReplaceOne: () -> Unit,
+    onReplaceAll: () -> Unit,
+    onClose: () -> Unit
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        shadowElevation = 1.dp
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                SearchField(
+                    value = findQuery,
+                    onValueChange = onFindQueryChange,
+                    placeholder = stringResource(R.string.find),
+                    modifier = Modifier.weight(1f),
+                    textModifier = Modifier.focusRequester(focusRequester)
+                )
+                if (findQuery.isNotEmpty()) {
+                    Text(
+                        if (matchCount == 0) "0/0" else "${currentMatch + 1}/$matchCount",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+                SmallIconButton(R.drawable.ic_chevron_up, stringResource(R.string.previous), enabled = matchCount > 0, onClick = onPrev)
+                SmallIconButton(R.drawable.ic_chevron_down, stringResource(R.string.next), enabled = matchCount > 0, onClick = onNext)
+                SmallIconButton(R.drawable.ic_replace, stringResource(R.string.replace), selected = replaceMode, onClick = onToggleReplaceMode)
+                SmallIconButton(R.drawable.ic_close, stringResource(R.string.close), onClick = onClose)
+            }
+            if (replaceMode) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    SearchField(
+                        value = replaceQuery,
+                        onValueChange = onReplaceQueryChange,
+                        placeholder = stringResource(R.string.replace),
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = onReplaceOne,
+                        enabled = matchCount > 0,
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) { Text(stringResource(R.string.replace_one), fontSize = 13.sp) }
+                    TextButton(
+                        onClick = onReplaceAll,
+                        enabled = findQuery.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) { Text(stringResource(R.string.replace_all), fontSize = 13.sp) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    textModifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier.height(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(17.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.fillMaxWidth().then(textModifier),
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty()) {
+                        Text(placeholder, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    inner()
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SmallIconButton(
+    iconRes: Int,
+    description: String,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    FormatClickable(
+        selected = selected,
+        onClick = onClick,
+        modifier = Modifier.size(34.dp),
+        enabled = enabled,
+        contentPadding = PaddingValues(0.dp)
+    ) {
+        Icon(
+            painterResource(iconRes),
+            contentDescription = description,
+            modifier = Modifier.size(18.dp),
+            tint = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+        )
     }
 }
