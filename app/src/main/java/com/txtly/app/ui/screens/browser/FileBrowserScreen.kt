@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.txtly.app.data.model.FileNode
 import com.txtly.app.data.model.RecentFile
 import com.txtly.app.data.repository.FavoritesRepository
+import com.txtly.app.ui.components.FileTypeIcon
 import com.txtly.app.data.repository.FileRepository
 import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.screens.settings.SettingsDialog
@@ -296,10 +297,9 @@ private fun FileRow(
         modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painterResource(if (node.isDirectory) R.drawable.ic_folder else R.drawable.ic_file),
-            contentDescription = null,
-            tint = com.txtly.app.util.FileIcon.tintFor(node.name, node.isDirectory),
+        FileTypeIcon(
+            name = node.name,
+            isDirectory = node.isDirectory,
             modifier = Modifier.padding(end = 12.dp)
         )
         Column(Modifier.weight(1f)) {

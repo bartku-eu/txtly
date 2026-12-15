@@ -3,8 +3,10 @@ package com.txtly.app.ui.screens.home
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -29,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -43,13 +51,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +72,7 @@ import com.txtly.app.data.repository.FavoritesRepository
 import com.txtly.app.data.repository.FileRepository
 import com.txtly.app.data.repository.RecentFilesRepository
 import com.txtly.app.data.repository.SettingsRepository
+import com.txtly.app.ui.components.FileTypeIcon
 import com.txtly.app.ui.screens.settings.SettingsDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,6 +96,8 @@ fun HomeScreen(
     var showFavorites by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<RecentFile?>(null) }
     var favRefresh by remember { mutableStateOf(0) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedFilter by remember { mutableStateOf(HomeFilter.All) }
 
     val openFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -106,9 +122,33 @@ fun HomeScreen(
 
     LaunchedEffect(Unit) { recents = recentRepo.getAll() }
 
+    val favorites = remember(favRefresh) { favRepo.getAll() }
+    val favoriteUris = remember(favorites) { favorites.map { it.uri }.toSet() }
+    val sourceList = if (selectedFilter == HomeFilter.Favorites) favorites else recents
+    val trimmedQuery = searchQuery.trim()
+    val filtered = remember(sourceList, selectedFilter, trimmedQuery) {
+        sourceList.filter { rf ->
+            val ext = rf.name.substringAfterLast('.', "").lowercase()
+            val matchesType = when (selectedFilter) {
+                HomeFilter.All, HomeFilter.Favorites -> true
+                HomeFilter.Markdown -> !rf.isDirectory && (ext == "md" || ext == "markdown")
+                HomeFilter.Scripts -> !rf.isDirectory && ext in homeScriptExtensions
+                HomeFilter.Folders -> rf.isDirectory
+            }
+            if (!matchesType) return@filter false
+            if (trimmedQuery.isEmpty()) return@filter true
+            val resolvedName = if (rf.isDirectory && (rf.name.isBlank() || rf.name == "Folder")) {
+                fileRepo.displayName(Uri.parse(rf.uri)) ?: rf.name
+            } else rf.name
+            resolvedName.contains(trimmedQuery, ignoreCase = true)
+        }
+    }
+
     Scaffold(
         topBar = {
-            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)) {
+            androidx.compose.foundation.layout.Column(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
                 TopAppBar(
                     title = { Text(stringResource(R.string.home_title), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface) },
                     modifier = Modifier.statusBarsPadding(),
@@ -124,6 +164,11 @@ fun HomeScreen(
                             Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings))
                         }
                     }
+                )
+                HomeSearchField(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp)
                 )
             }
         },
@@ -165,11 +210,50 @@ fun HomeScreen(
         ) {
             Text(stringResource(R.string.recent_files), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
 
-            if (recents.isEmpty()) {
-                Text(stringResource(R.string.no_recent), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HomeFilterChip(
+                    label = stringResource(R.string.filter_all),
+                    selected = selectedFilter == HomeFilter.All,
+                    onClick = { selectedFilter = HomeFilter.All }
+                )
+                HomeFilterChip(
+                    label = stringResource(R.string.favorites),
+                    selected = selectedFilter == HomeFilter.Favorites,
+                    leadingIcon = R.drawable.ic_star,
+                    onClick = { selectedFilter = HomeFilter.Favorites }
+                )
+                HomeFilterChip(
+                    label = stringResource(R.string.filter_markdown),
+                    selected = selectedFilter == HomeFilter.Markdown,
+                    onClick = { selectedFilter = HomeFilter.Markdown }
+                )
+                HomeFilterChip(
+                    label = stringResource(R.string.filter_scripts),
+                    selected = selectedFilter == HomeFilter.Scripts,
+                    onClick = { selectedFilter = HomeFilter.Scripts }
+                )
+                HomeFilterChip(
+                    label = stringResource(R.string.filter_folders),
+                    selected = selectedFilter == HomeFilter.Folders,
+                    onClick = { selectedFilter = HomeFilter.Folders }
+                )
+            }
+
+            if (filtered.isEmpty()) {
+                val emptyText = when {
+                    sourceList.isEmpty() && trimmedQuery.isEmpty() && selectedFilter == HomeFilter.Favorites ->
+                        stringResource(R.string.no_favorites)
+                    sourceList.isEmpty() && trimmedQuery.isEmpty() && selectedFilter == HomeFilter.All ->
+                        stringResource(R.string.no_recent)
+                    else -> stringResource(R.string.no_results)
+                }
+                Text(emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(recents, key = { it.uri }) { rf ->
+                    items(filtered, key = { it.uri }) { rf ->
                         val dismissState = rememberSwipeToDismissBoxState(
                             confirmValueChange = { value ->
                                 when (value) {
@@ -224,10 +308,9 @@ fun HomeScreen(
                                         modifier = Modifier.padding(12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            painterResource(if (rf.isDirectory) R.drawable.ic_folder else R.drawable.ic_file),
-                                            contentDescription = null,
-                                            tint = com.txtly.app.util.FileIcon.tintFor(rf.name, rf.isDirectory),
+                                        FileTypeIcon(
+                                            name = rf.name,
+                                            isDirectory = rf.isDirectory,
                                             modifier = Modifier.padding(end = 12.dp)
                                         )
                                         val displayName = if (rf.isDirectory && (rf.name.isBlank() || rf.name == "Folder")) (fileRepo.displayName(Uri.parse(rf.uri)) ?: rf.name) else rf.name
@@ -238,8 +321,13 @@ fun HomeScreen(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
                                         )
-                                        if (favRefresh >= 0 && favRepo.isFavorite(rf.uri)) {
-                                            Text("★", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 8.dp))
+                                        if (favoriteUris.contains(rf.uri)) {
+                                            Icon(
+                                                painterResource(R.drawable.ic_star),
+                                                contentDescription = stringResource(R.string.favorites),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                         }
                                     }
                                 }
@@ -273,7 +361,7 @@ fun HomeScreen(
                                 }.padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(painterResource(if (f.isDirectory) R.drawable.ic_folder else R.drawable.ic_file), contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                                FileTypeIcon(name = f.name, isDirectory = f.isDirectory, modifier = Modifier.padding(end = 8.dp))
                                 Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 IconButton(onClick = { favRepo.remove(f.uri) }) { Text("✕") }
                             }
@@ -320,5 +408,102 @@ private fun HomeMenuRow(label: String, iconRes: Int, onClick: () -> Unit) {
     ) {
         Text(label, fontSize = 15.sp)
         Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+private val homeScriptExtensions = setOf(
+    "sh", "bash", "zsh", "ksh", "fish", "bat", "cmd", "ps1", "py", "js", "ts"
+)
+
+private enum class HomeFilter { All, Favorites, Markdown, Scripts, Folders }
+
+@Composable
+private fun HomeFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    leadingIcon: Int? = null
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (leadingIcon != null) {
+                Icon(painterResource(leadingIcon), contentDescription = null, modifier = Modifier.size(14.dp))
+            }
+            Text(label, fontSize = 13.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun HomeSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    Box(
+        modifier = modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surface),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_search),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                    modifier = Modifier.fillMaxWidth(),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    stringResource(R.string.search_files_hint),
+                                    fontSize = 15.sp,
+                                    lineHeight = 20.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            inner()
+                        }
+                    }
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.clear_search),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
     }
 }

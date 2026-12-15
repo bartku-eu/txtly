@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.txtly.app.R
 import com.txtly.app.data.model.RecentFile
 import com.txtly.app.data.repository.FavoritesRepository
+import com.txtly.app.ui.components.FileTypeIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,7 +89,7 @@ fun FavoritesScreen(
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                         ) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(painterResource(if (f.isDirectory) R.drawable.ic_folder else R.drawable.ic_file), contentDescription = null, tint = com.txtly.app.util.FileIcon.tintFor(f.name, f.isDirectory), modifier = Modifier.padding(end = 12.dp))
+                                FileTypeIcon(name = f.name, isDirectory = f.isDirectory, modifier = Modifier.padding(end = 12.dp))
                                 Text(f.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 Box(
                                     modifier = Modifier.size(24.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable {

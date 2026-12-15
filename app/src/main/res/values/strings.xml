@@ -123,4 +123,11 @@
     <string name="previous">Previous</string>
     <string name="export_pdf_desc">Print-ready document</string>
     <string name="export_html_desc">Formatted web page</string>
+    <string name="search_files_hint">Search files…</string>
+    <string name="clear_search">Clear search</string>
+    <string name="filter_all">All</string>
+    <string name="filter_markdown">Markdown</string>
+    <string name="filter_scripts">Scripts</string>
+    <string name="filter_folders">Folders</string>
+    <string name="no_results">No results</string>
 </resources>

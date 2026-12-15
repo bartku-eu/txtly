@@ -101,7 +101,7 @@ import com.txtly.app.ui.theme.CodeTextStyle
 import com.txtly.app.ui.theme.ThemeManager
 import com.txtly.app.ui.screens.settings.SettingsDialog
 import com.txtly.app.util.ExportUtils
-import com.txtly.app.util.FileIcon
+import com.txtly.app.ui.components.FileTypeIcon
 import com.txtly.app.util.StorageAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -674,10 +674,9 @@ fun EditorScreen(
                                         }.padding(vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            painterResource(if (node.isDirectory) R.drawable.ic_folder else R.drawable.ic_file),
-                                            contentDescription = null,
-                                            tint = FileIcon.tintFor(node.name, node.isDirectory),
+                                        FileTypeIcon(
+                                            name = node.name,
+                                            isDirectory = node.isDirectory,
                                             modifier = Modifier.padding(end = 8.dp)
                                         )
                                         Text(node.name)
