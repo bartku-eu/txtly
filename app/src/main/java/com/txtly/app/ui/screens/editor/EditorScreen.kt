@@ -904,54 +904,96 @@ private fun InlineSearchBar(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
+            if (replaceMode) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SearchField(
+                            value = findQuery,
+                            onValueChange = onFindQueryChange,
+                            placeholder = stringResource(R.string.find),
+                            modifier = Modifier.fillMaxWidth(),
+                            textModifier = Modifier.focusRequester(focusRequester)
+                        )
+                        SearchField(
+                            value = replaceQuery,
+                            onValueChange = onReplaceQueryChange,
+                            placeholder = stringResource(R.string.replace),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    // Decorative icon sitting on the gap between the fields.
+                    Surface(
+                        modifier = Modifier.size(26.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 2.dp,
+                        shadowElevation = 2.dp
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painterResource(R.drawable.ic_replace),
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
                 SearchField(
                     value = findQuery,
                     onValueChange = onFindQueryChange,
                     placeholder = stringResource(R.string.find),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     textModifier = Modifier.focusRequester(focusRequester)
                 )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 if (findQuery.isNotEmpty()) {
                     Text(
                         if (matchCount == 0) "0/0" else "${currentMatch + 1}/$matchCount",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp)
+                        modifier = Modifier.padding(end = 4.dp)
                     )
                 }
                 SmallIconButton(R.drawable.ic_chevron_up, stringResource(R.string.previous), enabled = matchCount > 0, onClick = onPrev)
                 SmallIconButton(R.drawable.ic_chevron_down, stringResource(R.string.next), enabled = matchCount > 0, onClick = onNext)
                 SmallIconButton(R.drawable.ic_replace, stringResource(R.string.replace), selected = replaceMode, onClick = onToggleReplaceMode)
-                SmallIconButton(R.drawable.ic_close, stringResource(R.string.close), onClick = onClose)
-            }
-            if (replaceMode) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    SearchField(
-                        value = replaceQuery,
-                        onValueChange = onReplaceQueryChange,
-                        placeholder = stringResource(R.string.replace),
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
+                Spacer(Modifier.weight(1f))
+                if (replaceMode) {
+                    FormatClickable(
+                        selected = false,
                         onClick = onReplaceOne,
                         enabled = matchCount > 0,
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) { Text(stringResource(R.string.replace_one), fontSize = 13.sp) }
-                    TextButton(
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            stringResource(R.string.replace_one),
+                            fontSize = 12.sp,
+                            color = if (matchCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                        )
+                    }
+                    FormatClickable(
+                        selected = false,
                         onClick = onReplaceAll,
                         enabled = findQuery.isNotEmpty(),
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) { Text(stringResource(R.string.replace_all), fontSize = 13.sp) }
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            stringResource(R.string.replace_all),
+                            fontSize = 12.sp,
+                            color = if (findQuery.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                        )
+                    }
                 }
+                SmallIconButton(R.drawable.ic_close, stringResource(R.string.close), onClick = onClose)
             }
         }
     }
@@ -966,20 +1008,28 @@ private fun SearchField(
     textModifier: Modifier = Modifier
 ) {
     Box(
-        modifier = modifier.height(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(17.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 12.dp),
+        modifier = modifier.height(38.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(19.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.CenterStart
     ) {
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            textStyle = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface),
+            textStyle = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             modifier = Modifier.fillMaxWidth().then(textModifier),
             decorationBox = { inner ->
-                Box {
+                Box(
+                    Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
                     if (value.isEmpty()) {
-                        Text(placeholder, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            placeholder,
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     inner()
                 }
