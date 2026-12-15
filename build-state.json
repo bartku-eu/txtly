@@ -1,9 +1,9 @@
 {
-  "phase": "Alpha",
-  "buildId": "261215016",
+  "phase": "Beta",
+  "buildId": "261215017",
   "date": "2026-12-15",
-  "sequence": 16,
+  "sequence": 17,
   "versionCode": 1,
-  "versionName": "Alpha-261215016",
+  "versionName": "Beta-261215017",
   "lastResult": "success"
 }
