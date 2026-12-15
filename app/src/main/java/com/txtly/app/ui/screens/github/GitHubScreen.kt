@@ -381,7 +381,12 @@ fun GitHubScreen(
         }
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = if (files.isNotEmpty()) 6.dp else 16.dp,
+                bottom = 16.dp
+            ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // status row only on the root GitHub screen (repo input / login)
@@ -453,7 +458,6 @@ fun GitHubScreen(
             }
 
             if (files.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
                 Text("$currentOwner/$currentRepo", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
