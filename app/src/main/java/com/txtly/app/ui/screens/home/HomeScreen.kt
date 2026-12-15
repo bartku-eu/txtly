@@ -14,6 +14,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,6 +81,8 @@ import com.txtly.app.data.repository.RecentFilesRepository
 import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.components.FileTypeIcon
 import com.txtly.app.ui.screens.settings.SettingsDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -105,6 +108,7 @@ fun HomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var searchFocused by remember { mutableStateOf(false) }
     var selectedFilter by remember { mutableStateOf(HomeFilter.All) }
+    var resolvedFolderNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -157,7 +161,7 @@ fun HomeScreen(
     val favoriteUris = remember(favorites) { favorites.map { it.uri }.toSet() }
     val sourceList = if (selectedFilter == HomeFilter.Favorites) favorites else recents
     val trimmedQuery = searchQuery.trim()
-    val filtered = remember(sourceList, selectedFilter, trimmedQuery) {
+    val filtered = remember(sourceList, selectedFilter, trimmedQuery, resolvedFolderNames) {
         sourceList.filter { rf ->
             val ext = rf.name.substringAfterLast('.', "").lowercase()
             val matchesType = when (selectedFilter) {
@@ -169,9 +173,27 @@ fun HomeScreen(
             if (!matchesType) return@filter false
             if (trimmedQuery.isEmpty()) return@filter true
             val resolvedName = if (rf.isDirectory && (rf.name.isBlank() || rf.name == "Folder")) {
-                fileRepo.displayName(Uri.parse(rf.uri)) ?: rf.name
+                resolvedFolderNames[rf.uri] ?: rf.name
             } else rf.name
             resolvedName.contains(trimmedQuery, ignoreCase = true)
+        }
+    }
+
+    // Resolve legacy "Folder" entries once in the background instead of querying
+    // ContentResolver from item composables during scrolling.
+    LaunchedEffect(recents, favorites) {
+        val missing = (recents + favorites)
+            .filter { it.isDirectory && (it.name.isBlank() || it.name == "Folder") }
+            .map { it.uri }
+            .distinct()
+            .filterNot { resolvedFolderNames.containsKey(it) }
+        if (missing.isNotEmpty()) {
+            val resolved = withContext(Dispatchers.IO) {
+                missing.associateWith { uri ->
+                    fileRepo.displayName(Uri.parse(uri)) ?: "Folder"
+                }
+            }
+            resolvedFolderNames = resolvedFolderNames + resolved
         }
     }
 
@@ -284,7 +306,11 @@ fun HomeScreen(
                 }
                 Text(emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     items(filtered, key = { it.uri }) { rf ->
                         val dismissState = rememberSwipeToDismissBoxState(
                             confirmValueChange = { value ->
@@ -329,7 +355,7 @@ fun HomeScreen(
                             },
                             content = {
                                 Card(
-                                    modifier = Modifier.fillMaxWidth().clipToBounds().combinedClickable(
+                                    modifier = Modifier.fillMaxWidth().combinedClickable(
                                         onClick = {
                                             if (rf.isDirectory) onOpenFolder(rf.uri, rf.name) else onOpenFile(rf.uri, rf.name)
                                         },
@@ -347,7 +373,7 @@ fun HomeScreen(
                                             isDirectory = rf.isDirectory,
                                             modifier = Modifier.padding(end = 12.dp)
                                         )
-                                        val displayName = if (rf.isDirectory && (rf.name.isBlank() || rf.name == "Folder")) (fileRepo.displayName(Uri.parse(rf.uri)) ?: rf.name) else rf.name
+                                        val displayName = if (rf.isDirectory && (rf.name.isBlank() || rf.name == "Folder")) (resolvedFolderNames[rf.uri] ?: rf.name) else rf.name
                                         Text(
                                             displayName,
                                             fontWeight = FontWeight.Medium,
