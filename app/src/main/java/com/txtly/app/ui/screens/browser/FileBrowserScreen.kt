@@ -3,13 +3,19 @@ package com.txtly.app.ui.screens.browser
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,7 +52,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +65,7 @@ import com.txtly.app.data.model.RecentFile
 import com.txtly.app.data.repository.FavoritesRepository
 import com.txtly.app.ui.components.FileTypeIcon
 import com.txtly.app.ui.components.SearchInputField
+import com.txtly.app.ui.components.SpeedDialAction
 import com.txtly.app.data.repository.FileRepository
 import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.screens.settings.SettingsDialog
@@ -163,13 +172,21 @@ fun FileBrowserScreen(
         searchResults = emptyList()
     }
 
+    BackHandler(enabled = showFabMenu) {
+        showFabMenu = false
+    }
+
     fun closeSearch() {
         showSearch = false
         searchQuery = ""
         searchResults = emptyList()
     }
 
-    Scaffold(
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().then(if (showFabMenu) Modifier.blur(8.dp) else Modifier)
+        ) {
+        Scaffold(
         topBar = {
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)) {
                 TopAppBar(
@@ -223,39 +240,6 @@ fun FileBrowserScreen(
                 }
             }
         },
-        floatingActionButton = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (showFabMenu) {
-                    androidx.compose.material3.Surface(
-                        modifier = Modifier.width(200.dp),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 2.dp,
-                        shadowElevation = 8.dp
-                    ) {
-                        Column(Modifier.padding(vertical = 4.dp)) {
-                            BrowserMenuRow(stringResource(R.string.new_file), R.drawable.ic_file) {
-                                nameInput = ""
-                                showCreateFile = true
-                                showFabMenu = false
-                            }
-                            BrowserMenuRow(stringResource(R.string.new_folder), R.drawable.ic_folder) {
-                                nameInput = ""
-                                showCreateFolder = true
-                                showFabMenu = false
-                            }
-                        }
-                    }
-                }
-                FloatingActionButton(
-                    onClick = { showFabMenu = !showFabMenu },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Icon(painterResource(if (showFabMenu) R.drawable.ic_close else R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(28.dp))
-                }
-            }
-        }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (showSearch && searchQuery.isNotBlank()) {
@@ -313,6 +297,64 @@ fun FileBrowserScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+
+        }
+
+        AnimatedVisibility(visible = showFabMenu, enter = fadeIn(), exit = fadeOut()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showFabMenu = false }
+            )
+        }
+
+        Column(
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AnimatedVisibility(
+                visible = showFabMenu,
+                enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
+                exit = fadeOut()
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    SpeedDialAction(
+                        label = stringResource(R.string.new_file),
+                        iconRes = R.drawable.ic_file,
+                        onClick = {
+                            showFabMenu = false
+                            nameInput = ""
+                            showCreateFile = true
+                        }
+                    )
+                    SpeedDialAction(
+                        label = stringResource(R.string.new_folder),
+                        iconRes = R.drawable.ic_folder,
+                        onClick = {
+                            showFabMenu = false
+                            nameInput = ""
+                            showCreateFolder = true
+                        }
+                    )
+                }
+            }
+            FloatingActionButton(
+                onClick = { showFabMenu = !showFabMenu },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                Icon(painterResource(if (showFabMenu) R.drawable.ic_close else R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(28.dp))
             }
         }
     }

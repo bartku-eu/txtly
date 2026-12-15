@@ -90,6 +90,7 @@ import com.txtly.app.data.repository.FileRepository
 import com.txtly.app.data.repository.RecentFilesRepository
 import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.components.FileTypeIcon
+import com.txtly.app.ui.components.SpeedDialAction
 import com.txtly.app.ui.screens.settings.SettingsDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -428,7 +429,7 @@ fun HomeScreen(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    HomeSpeedDialAction(
+                    SpeedDialAction(
                         label = stringResource(R.string.open_file),
                         iconRes = R.drawable.ic_file,
                         onClick = {
@@ -436,7 +437,7 @@ fun HomeScreen(
                             openFileLauncher.launch(arrayOf("*/*"))
                         }
                     )
-                    HomeSpeedDialAction(
+                    SpeedDialAction(
                         label = stringResource(R.string.open_folder),
                         iconRes = R.drawable.ic_folder,
                         onClick = {
@@ -513,42 +514,6 @@ fun HomeScreen(
             },
             confirmButton = { TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.close)) } }
         )
-    }
-}
-
-@Composable
-private fun HomeSpeedDialAction(
-    label: String,
-    iconRes: Int,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier.clickable(onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            label,
-            color = Color.White,
-            style = MaterialTheme.typography.labelLarge.copy(
-                shadow = Shadow(
-                    color = Color.Black.copy(alpha = 0.75f),
-                    offset = Offset(0f, 1f),
-                    blurRadius = 4f
-                )
-            ),
-            modifier = Modifier.padding(end = 10.dp)
-        )
-        SmallFloatingActionButton(
-            onClick = onClick,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
-        ) {
-            Icon(
-                painterResource(iconRes),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp)
-            )
-        }
     }
 }
 

@@ -15,7 +15,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
@@ -75,6 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -102,6 +107,7 @@ import com.txtly.app.ui.theme.ThemeManager
 import com.txtly.app.ui.screens.settings.SettingsDialog
 import com.txtly.app.util.ExportUtils
 import com.txtly.app.ui.components.FileTypeIcon
+import com.txtly.app.ui.components.SpeedDialAction
 import com.txtly.app.util.StorageAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -414,15 +420,20 @@ fun EditorScreen(
         showUnsavedDialog = true
     }
 
-    BackHandler(enabled = drawerOpen || showFind || showSettings || showQuickAppearance) {
+    BackHandler(enabled = drawerOpen || showFind || showSettings || showQuickAppearance || showFabMenu) {
         when {
             drawerOpen -> drawerOpen = false
             showFind -> showFind = false
             showSettings -> showSettings = false
             showQuickAppearance -> showQuickAppearance = false
+            showFabMenu -> showFabMenu = false
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().then(if (showFabMenu) Modifier.blur(8.dp) else Modifier)
+        ) {
     Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).statusBarsPadding().height(64.dp).padding(horizontal = 4.dp),
@@ -598,62 +609,6 @@ fun EditorScreen(
                     }
                 }
             }
-            Column(
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.End
-            ) {
-                if (showFabMenu) {
-                    androidx.compose.material3.Surface(
-                        modifier = Modifier.width(190.dp),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 2.dp,
-                        shadowElevation = 8.dp
-                    ) {
-                        Column(Modifier.padding(vertical = 4.dp)) {
-                            MenuRow(stringResource(R.string.edit), if (previewMode) R.drawable.ic_edit else R.drawable.ic_visibility) {
-                                previewMode = !previewMode
-                                showFabMenu = false
-                            }
-                            MenuRow(stringResource(R.string.search), R.drawable.ic_search) {
-                                showFind = true
-                                showFabMenu = false
-                            }
-                            MenuRow(stringResource(R.string.save), R.drawable.ic_save) {
-                                showFabMenu = false
-                                saveCurrent(thenExit = false)
-                            }
-                            MenuRow(stringResource(R.string.save_as), R.drawable.ic_save) {
-                                showFabMenu = false
-                                saveAs(thenExit = false)
-                            }
-                            MenuRow(stringResource(R.string.export), R.drawable.ic_file) {
-                                showExportDialog = true
-                                showFabMenu = false
-                            }
-                            MenuRow(stringResource(R.string.appearance), R.drawable.ic_settings) {
-                                showQuickAppearance = true
-                                showFabMenu = false
-                            }
-                            val favEntry = githubSource?.copy(name = currentName)
-                                ?: RecentFile(currentUri, currentName, false)
-                            val isFav = favoritesRepo.isFavorite(favEntry.uri)
-                            MenuRow(if (isFav) stringResource(R.string.remove_from_favorites) else stringResource(R.string.add_to_favorites), R.drawable.ic_star) {
-                                if (isFav) favoritesRepo.remove(favEntry.uri) else favoritesRepo.add(favEntry)
-                                showFabMenu = false
-                            }
-                        }
-                    }
-                }
-                androidx.compose.material3.FloatingActionButton(
-                    onClick = { showFabMenu = !showFabMenu },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Icon(painterResource(if (showFabMenu) R.drawable.ic_close else R.drawable.ic_menu), contentDescription = "Menu", modifier = Modifier.size(28.dp))
-                }
-            }
             if (folderUri != null) {
                 androidx.compose.animation.AnimatedVisibility(
                     visible = drawerOpen,
@@ -714,6 +669,105 @@ fun EditorScreen(
             }
             }
         }
+
+        }
+
+        AnimatedVisibility(visible = showFabMenu, enter = fadeIn(), exit = fadeOut()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showFabMenu = false }
+            )
+        }
+
+        Column(
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AnimatedVisibility(
+                visible = showFabMenu,
+                enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
+                exit = fadeOut()
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SpeedDialAction(
+                        label = stringResource(R.string.edit),
+                        iconRes = if (previewMode) R.drawable.ic_edit else R.drawable.ic_visibility,
+                        onClick = {
+                            previewMode = !previewMode
+                            showFabMenu = false
+                        }
+                    )
+                    SpeedDialAction(
+                        label = stringResource(R.string.search),
+                        iconRes = R.drawable.ic_search,
+                        onClick = {
+                            showFind = true
+                            showFabMenu = false
+                        }
+                    )
+                    SpeedDialAction(
+                        label = stringResource(R.string.save),
+                        iconRes = R.drawable.ic_save,
+                        onClick = {
+                            showFabMenu = false
+                            saveCurrent(thenExit = false)
+                        }
+                    )
+                    SpeedDialAction(
+                        label = stringResource(R.string.save_as),
+                        iconRes = R.drawable.ic_save,
+                        onClick = {
+                            showFabMenu = false
+                            saveAs(thenExit = false)
+                        }
+                    )
+                    SpeedDialAction(
+                        label = stringResource(R.string.export),
+                        iconRes = R.drawable.ic_file,
+                        onClick = {
+                            showExportDialog = true
+                            showFabMenu = false
+                        }
+                    )
+                    SpeedDialAction(
+                        label = stringResource(R.string.appearance),
+                        iconRes = R.drawable.ic_settings,
+                        onClick = {
+                            showQuickAppearance = true
+                            showFabMenu = false
+                        }
+                    )
+                    val favEntry = githubSource?.copy(name = currentName)
+                        ?: RecentFile(currentUri, currentName, false)
+                    val isFav = favoritesRepo.isFavorite(favEntry.uri)
+                    SpeedDialAction(
+                        label = if (isFav) stringResource(R.string.remove_from_favorites) else stringResource(R.string.add_to_favorites),
+                        iconRes = R.drawable.ic_star,
+                        onClick = {
+                            if (isFav) favoritesRepo.remove(favEntry.uri) else favoritesRepo.add(favEntry)
+                            showFabMenu = false
+                        }
+                    )
+                }
+            }
+            androidx.compose.material3.FloatingActionButton(
+                onClick = { showFabMenu = !showFabMenu },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                Icon(painterResource(if (showFabMenu) R.drawable.ic_close else R.drawable.ic_menu), contentDescription = "Menu", modifier = Modifier.size(28.dp))
+            }
+        }
+    }
 
     if (showExportDialog) {
         ModalBottomSheet(
