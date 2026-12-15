@@ -934,8 +934,9 @@ private fun InlineSearchBar(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    // Decorative icon sitting on the gap between the fields.
+                    // Icon sitting on the gap between the fields; closes replace mode.
                     Surface(
+                        onClick = onToggleReplaceMode,
                         modifier = Modifier.size(26.dp),
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surface,
@@ -945,7 +946,7 @@ private fun InlineSearchBar(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 painterResource(R.drawable.ic_replace),
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.replace),
                                 modifier = Modifier.size(14.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -961,49 +962,63 @@ private fun InlineSearchBar(
                     textModifier = Modifier.focusRequester(focusRequester)
                 )
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (findQuery.isNotEmpty()) {
-                    Text(
-                        if (matchCount == 0) "0/0" else "${currentMatch + 1}/$matchCount",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(end = 4.dp)
-                    )
-                }
-                SmallIconButton(R.drawable.ic_chevron_up, stringResource(R.string.previous), enabled = matchCount > 0, onClick = onPrev)
-                SmallIconButton(R.drawable.ic_chevron_down, stringResource(R.string.next), enabled = matchCount > 0, onClick = onNext)
-                SmallIconButton(R.drawable.ic_replace, stringResource(R.string.replace), selected = replaceMode, onClick = onToggleReplaceMode)
-                Spacer(Modifier.weight(1f))
-                if (replaceMode) {
-                    FormatClickable(
-                        selected = false,
-                        onClick = onReplaceOne,
-                        enabled = matchCount > 0,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                    ) {
+            Box(Modifier.fillMaxWidth().height(34.dp)) {
+                Row(
+                    Modifier.align(Alignment.CenterStart),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (findQuery.isNotEmpty()) {
                         Text(
-                            stringResource(R.string.replace_one),
-                            fontSize = 12.sp,
-                            color = if (matchCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            if (matchCount == 0) "0/0" else "${currentMatch + 1}/$matchCount",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 4.dp)
                         )
                     }
-                    FormatClickable(
-                        selected = false,
-                        onClick = onReplaceAll,
-                        enabled = findQuery.isNotEmpty(),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            stringResource(R.string.replace_all),
-                            fontSize = 12.sp,
-                            color = if (findQuery.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                    SmallIconButton(R.drawable.ic_chevron_up, stringResource(R.string.previous), enabled = matchCount > 0, onClick = onPrev)
+                    SmallIconButton(R.drawable.ic_chevron_down, stringResource(R.string.next), enabled = matchCount > 0, onClick = onNext)
+                }
+                if (!replaceMode) {
+                    Box(Modifier.align(Alignment.Center)) {
+                        SmallIconButton(
+                            R.drawable.ic_replace,
+                            stringResource(R.string.replace),
+                            onClick = onToggleReplaceMode
                         )
                     }
                 }
-                SmallIconButton(R.drawable.ic_close, stringResource(R.string.close), onClick = onClose)
+                Row(
+                    Modifier.align(Alignment.CenterEnd),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (replaceMode) {
+                        FormatClickable(
+                            selected = false,
+                            onClick = onReplaceOne,
+                            enabled = matchCount > 0,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                stringResource(R.string.replace_one),
+                                fontSize = 12.sp,
+                                color = if (matchCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            )
+                        }
+                        FormatClickable(
+                            selected = false,
+                            onClick = onReplaceAll,
+                            enabled = findQuery.isNotEmpty(),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                stringResource(R.string.replace_all),
+                                fontSize = 12.sp,
+                                color = if (findQuery.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            )
+                        }
+                    }
+                    SmallIconButton(R.drawable.ic_close, stringResource(R.string.close), onClick = onClose)
+                }
             }
         }
     }
