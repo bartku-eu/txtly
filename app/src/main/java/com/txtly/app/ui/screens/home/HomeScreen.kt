@@ -5,12 +5,17 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -56,8 +63,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.Modifier
@@ -133,6 +143,10 @@ fun HomeScreen(
         exitSearch()
     }
 
+    BackHandler(enabled = showFabMenu) {
+        showFabMenu = false
+    }
+
     val openFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             fileRepo.persistUriPermission(uri)
@@ -199,7 +213,11 @@ fun HomeScreen(
         }
     }
 
-    Scaffold(
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().then(if (showFabMenu) Modifier.blur(8.dp) else Modifier)
+        ) {
+        Scaffold(
         topBar = {
             androidx.compose.foundation.layout.Column(
                 Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)
@@ -228,37 +246,6 @@ fun HomeScreen(
                 )
             }
         },
-        floatingActionButton = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (showFabMenu) {
-                    androidx.compose.material3.Surface(
-                        modifier = Modifier.width(200.dp),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 2.dp,
-                        shadowElevation = 8.dp
-                    ) {
-                        Column(Modifier.padding(vertical = 4.dp)) {
-                            HomeMenuRow(stringResource(R.string.open_file), R.drawable.ic_file) {
-                                openFileLauncher.launch(arrayOf("*/*"))
-                                showFabMenu = false
-                            }
-                            HomeMenuRow(stringResource(R.string.open_folder), R.drawable.ic_folder) {
-                                openFolderLauncher.launch(null)
-                                showFabMenu = false
-                            }
-                        }
-                    }
-                }
-                ExtendedFloatingActionButton(
-                    onClick = { showFabMenu = !showFabMenu },
-                    icon = { Icon(painterResource(if (showFabMenu) R.drawable.ic_close else R.drawable.ic_folder), contentDescription = null, modifier = Modifier.size(28.dp)) },
-                    text = { Text(stringResource(R.string.open)) },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            }
-        }
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -413,6 +400,62 @@ fun HomeScreen(
         }
     }
 
+        }
+
+        AnimatedVisibility(visible = showFabMenu, enter = fadeIn(), exit = fadeOut()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showFabMenu = false }
+            )
+        }
+
+        Column(
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AnimatedVisibility(
+                visible = showFabMenu,
+                enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
+                exit = fadeOut()
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    HomeSpeedDialAction(
+                        label = stringResource(R.string.open_file),
+                        iconRes = R.drawable.ic_file,
+                        onClick = {
+                            showFabMenu = false
+                            openFileLauncher.launch(arrayOf("*/*"))
+                        }
+                    )
+                    HomeSpeedDialAction(
+                        label = stringResource(R.string.open_folder),
+                        iconRes = R.drawable.ic_folder,
+                        onClick = {
+                            showFabMenu = false
+                            openFolderLauncher.launch(null)
+                        }
+                    )
+                }
+            }
+            ExtendedFloatingActionButton(
+                onClick = { showFabMenu = !showFabMenu },
+                icon = { Icon(painterResource(if (showFabMenu) R.drawable.ic_close else R.drawable.ic_folder), contentDescription = null, modifier = Modifier.size(28.dp)) },
+                text = { Text(stringResource(R.string.open)) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
+        }
+    }
+
     if (showSettings) {
         SettingsDialog(onDismiss = { showSettings = false }, settingsRepo = settingsRepo)
     }
@@ -474,14 +517,38 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeMenuRow(label: String, iconRes: Int, onClick: () -> Unit) {
+private fun HomeSpeedDialAction(
+    label: String,
+    iconRes: Int,
+    onClick: () -> Unit
+) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        modifier = Modifier.clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 15.sp)
-        Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(
+            label,
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge.copy(
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.75f),
+                    offset = Offset(0f, 1f),
+                    blurRadius = 4f
+                )
+            ),
+            modifier = Modifier.padding(end = 10.dp)
+        )
+        SmallFloatingActionButton(
+            onClick = onClick,
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary
+        ) {
+            Icon(
+                painterResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 
