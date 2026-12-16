@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -164,6 +165,7 @@ fun GitHubScreen(
     openFileOnLoad: Boolean = false
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val clipboardManager = LocalClipboardManager.current
     val settingsRepo = remember { SettingsRepository(context) }
     val recentRepo = remember { RecentFilesRepository(context) }
@@ -640,6 +642,7 @@ fun GitHubScreen(
     }
 
     fun openRepo(inputStr: String) {
+        focusManager.clearFocus()
         val parsed = GitHubApi.parseRepo(inputStr)
         if (parsed == null) { error = "Invalid repository address"; return }
         val (owner, repo, path) = parsed
@@ -807,6 +810,7 @@ fun GitHubScreen(
             searchResults = emptyList()
             searchError = null
         } else if (currentOwner.isBlank() && currentRepo.isBlank() && showRepoSearch) {
+            focusManager.clearFocus()
             showRepoSearch = false
             repoSearchQuery = ""
             repoSearchResults = emptyList()
@@ -931,6 +935,7 @@ fun GitHubScreen(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     navigationIcon = {
                         IconButton(onClick = {
+                            focusManager.clearFocus()
                             if (showSearch) {
                                 closeSearch()
                             } else if (currentOwner.isBlank() && currentRepo.isBlank() && showRepoSearch) {
@@ -948,6 +953,7 @@ fun GitHubScreen(
                     actions = {
                         if (currentOwner.isBlank() || currentRepo.isBlank()) {
                             IconButton(onClick = {
+                                focusManager.clearFocus()
                                 if (showRepoSearch) {
                                     showRepoSearch = false
                                     repoSearchQuery = ""
@@ -962,6 +968,7 @@ fun GitHubScreen(
                                 )
                             }
                             IconButton(onClick = {
+                                focusManager.clearFocus()
                                 tokenInput = ""
                                 showToken = false
                                 tokenValidationError = null
@@ -1479,20 +1486,20 @@ AnimatedVisibility(
                             label = stringResource(R.string.github_recent),
                             selected = rootTab == "recent",
                             leadingIcon = R.drawable.ic_history,
-                            onClick = { rootTab = "recent" }
+                            onClick = { focusManager.clearFocus(); rootTab = "recent" }
                         )
                         FilterPill(
                             label = stringResource(R.string.favorites),
                             selected = rootTab == "favorites",
                             leadingIcon = R.drawable.ic_star,
-                            onClick = { rootTab = "favorites" }
+                            onClick = { focusManager.clearFocus(); rootTab = "favorites" }
                         )
                         if (!token.isNullOrBlank()) {
                             FilterPill(
                                 label = stringResource(R.string.my_repos),
                                 selected = rootTab == "mine",
                                 leadingIcon = R.drawable.ic_account,
-                                onClick = { rootTab = "mine" }
+                                onClick = { focusManager.clearFocus(); rootTab = "mine" }
                             )
                         }
                     }
