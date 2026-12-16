@@ -548,68 +548,75 @@ fun EditorScreen(
                 )
             } else {
                 Box(Modifier.fillMaxSize().blur(if (drawerOpen) 2.dp else 0.dp)) {
-                    Column(Modifier.fillMaxSize()) {
+                    BasicTextField(
+                        value = textFieldValue,
+                        onValueChange = { textFieldValue = it },
+                        modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 68.dp, bottom = 12.dp),
+                        textStyle = CodeTextStyle.merge(TextStyle(color = MaterialTheme.colorScheme.onSurface)),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        visualTransformation = HighlightTransformation(extension, if (showFind) findQuery else "", currentMatch, if (showFind) matches else emptyList())
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(horizontal = 12.dp)
+                            .padding(top = 8.dp)
+                            .zIndex(2f),
+                        shape = RoundedCornerShape(26.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 8.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp, bottom = 4.dp)
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                    CompactIconButton(R.drawable.ic_cut, stringResource(R.string.cut)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                CompactIconButton(R.drawable.ic_cut, stringResource(R.string.cut)) {
+                                    val sel = textFieldValue.selection
+                                    val start = sel.start.coerceIn(0, textFieldValue.text.length)
+                                    val end = sel.end.coerceIn(0, textFieldValue.text.length)
+                                    if (start != end) {
+                                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(textFieldValue.text.substring(start, end)))
+                                        textFieldValue = TextFieldValue(textFieldValue.text.removeRange(start, end), TextRange(start))
+                                    }
+                                }
+                                CompactIconButton(R.drawable.ic_copy, stringResource(R.string.copy)) {
+                                    val sel = textFieldValue.selection
+                                    val start = sel.start.coerceIn(0, textFieldValue.text.length)
+                                    val end = sel.end.coerceIn(0, textFieldValue.text.length)
+                                    if (start != end) clipboard.setText(androidx.compose.ui.text.AnnotatedString(textFieldValue.text.substring(start, end)))
+                                }
+                                CompactIconButton(R.drawable.ic_paste, stringResource(R.string.paste)) {
+                                    val clip = clipboard.getText()
+                                    if (clip != null) {
                                         val sel = textFieldValue.selection
                                         val start = sel.start.coerceIn(0, textFieldValue.text.length)
                                         val end = sel.end.coerceIn(0, textFieldValue.text.length)
-                                        if (start != end) {
-                                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(textFieldValue.text.substring(start, end)))
-                                            textFieldValue = TextFieldValue(textFieldValue.text.removeRange(start, end), TextRange(start))
-                                        }
+                                        val newText = textFieldValue.text.substring(0, start) + clip.text + textFieldValue.text.substring(end)
+                                        textFieldValue = TextFieldValue(newText, TextRange(start + clip.text.length))
                                     }
-                                    CompactIconButton(R.drawable.ic_copy, stringResource(R.string.copy)) {
-                                        val sel = textFieldValue.selection
-                                        val start = sel.start.coerceIn(0, textFieldValue.text.length)
-                                        val end = sel.end.coerceIn(0, textFieldValue.text.length)
-                                        if (start != end) clipboard.setText(androidx.compose.ui.text.AnnotatedString(textFieldValue.text.substring(start, end)))
-                                    }
-                                    CompactIconButton(R.drawable.ic_paste, stringResource(R.string.paste)) {
-                                        val clip = clipboard.getText()
-                                        if (clip != null) {
-                                            val sel = textFieldValue.selection
-                                            val start = sel.start.coerceIn(0, textFieldValue.text.length)
-                                            val end = sel.end.coerceIn(0, textFieldValue.text.length)
-                                            val newText = textFieldValue.text.substring(0, start) + clip.text + textFieldValue.text.substring(end)
-                                            textFieldValue = TextFieldValue(newText, TextRange(start + clip.text.length))
-                                        }
-                                    }
-                                    VerticalDivider()
-                                    PillButton("B", false, onClick = { wrapSelection("**", "**") }) { Text("B", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp) }
-                                    VerticalDivider()
-                                    PillButton("I", false, onClick = { wrapSelection("*", "*") }) { Text("I", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 16.sp) }
-                                    VerticalDivider()
-                                    PillButton("U", false, onClick = { wrapSelection("<u>", "</u>") }) { Text("U", fontSize = 16.sp) }
-                                    VerticalDivider()
-                                    PillButton("Color", showColorRow, onClick = { showColorRow = !showColorRow; if (showColorRow) showSizeRow = false }) {
-                                        Text("🎨", fontSize = 16.sp)
-                                    }
-                                    PillButton("Size", showSizeRow, onClick = { showSizeRow = !showSizeRow; if (showSizeRow) showColorRow = false }) {
-                                        Text("Tt", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                                    }
+                                }
+                                VerticalDivider()
+                                PillButton("B", false, onClick = { wrapSelection("**", "**") }) { Text("B", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp) }
+                                VerticalDivider()
+                                PillButton("I", false, onClick = { wrapSelection("*", "*") }) { Text("I", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 16.sp) }
+                                VerticalDivider()
+                                PillButton("U", false, onClick = { wrapSelection("<u>", "</u>") }) { Text("U", fontSize = 16.sp) }
+                                VerticalDivider()
+                                PillButton("Color", showColorRow, onClick = { showColorRow = !showColorRow; if (showColorRow) showSizeRow = false }) {
+                                    Text("🎨", fontSize = 16.sp)
+                                }
+                                PillButton("Size", showSizeRow, onClick = { showSizeRow = !showSizeRow; if (showSizeRow) showColorRow = false }) {
+                                    Text("Tt", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                                 }
                             }
                         }
-                        BasicTextField(
-                            value = textFieldValue,
-                            onValueChange = { textFieldValue = it },
-                            modifier = Modifier.fillMaxSize().padding(12.dp),
-                            textStyle = CodeTextStyle.merge(TextStyle(color = MaterialTheme.colorScheme.onSurface)),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            visualTransformation = HighlightTransformation(extension, if (showFind) findQuery else "", currentMatch, if (showFind) matches else emptyList())
-                        )
                     }
                     if (showColorRow) {
                         androidx.compose.material3.Surface(
-                            modifier = Modifier.align(Alignment.TopEnd).wrapContentWidth().padding(top = 56.dp, end = 16.dp).zIndex(2f),
+                            modifier = Modifier.align(Alignment.TopEnd).wrapContentWidth().padding(top = 66.dp, end = 16.dp).zIndex(2f),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surface,
                             tonalElevation = 2.dp,
@@ -627,7 +634,7 @@ fun EditorScreen(
                     }
                     if (showSizeRow) {
                         androidx.compose.material3.Surface(
-                            modifier = Modifier.align(Alignment.TopEnd).width(220.dp).padding(top = 56.dp, end = 16.dp).zIndex(2f),
+                            modifier = Modifier.align(Alignment.TopEnd).width(220.dp).padding(top = 66.dp, end = 16.dp).zIndex(2f),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surface,
                             tonalElevation = 2.dp,
