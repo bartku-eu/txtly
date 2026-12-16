@@ -36,7 +36,9 @@ class SettingsRepository(context: Context = TxtlyApplication.instance) {
 
     var githubToken: String?
         get() = SecureTokenStore.getToken(appContext)
-        set(value) = SecureTokenStore.saveToken(appContext, value)
+        set(value) { SecureTokenStore.saveToken(appContext, value) }
+
+    fun saveGithubToken(value: String?): Boolean = SecureTokenStore.saveTokenChecked(appContext, value)
 
     var githubLastRepo: String?
         get() = prefs.getString("github_last_repo", null)

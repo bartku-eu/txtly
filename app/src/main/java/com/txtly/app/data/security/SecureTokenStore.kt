@@ -23,30 +23,38 @@ object SecureTokenStore {
         val stored = securePrefs.getString(SECURE_KEY, null)
         if (!stored.isNullOrBlank()) {
             decrypt(stored)?.let { return it }
+            // Corrupted entry: drop it and try legacy fallback.
+            securePrefs.edit().remove(SECURE_KEY).apply()
         }
-        // Migration path from earlier plaintext SharedPreferences storage.
         val legacyPrefs = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
         val legacy = legacyPrefs.getString(LEGACY_KEY, null)
         if (!legacy.isNullOrBlank()) {
-            saveToken(context, legacy)
-            legacyPrefs.edit().remove(LEGACY_KEY).apply()
+            if (saveTokenChecked(context, legacy)) {
+                legacyPrefs.edit().remove(LEGACY_KEY).apply()
+            }
             return legacy
         }
         return null
     }
 
     fun saveToken(context: Context, token: String?) {
+        saveTokenChecked(context, token)
+    }
+
+    /** Saves the token only after a successful encrypt/decrypt round-trip. */
+    fun saveTokenChecked(context: Context, token: String?): Boolean {
         val securePrefs = context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
         val legacyPrefs = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
-        legacyPrefs.edit().remove(LEGACY_KEY).apply()
         if (token.isNullOrBlank()) {
             securePrefs.edit().remove(SECURE_KEY).apply()
-            return
+            legacyPrefs.edit().remove(LEGACY_KEY).apply()
+            return true
         }
-        val encrypted = encrypt(token)
-        if (encrypted != null) {
-            securePrefs.edit().putString(SECURE_KEY, encrypted).apply()
-        }
+        val encrypted = encrypt(token) ?: return false
+        if (decrypt(encrypted) != token) return false
+        securePrefs.edit().putString(SECURE_KEY, encrypted).apply()
+        legacyPrefs.edit().remove(LEGACY_KEY).apply()
+        return true
     }
 
     private fun getOrCreateKey(): SecretKey {

@@ -177,4 +177,10 @@
     <string name="token_scope_hint">Dla prywatnych repozytoriów token potrzebuje zakresu „repo”.</string>
     <string name="last_opened_file">Ostatnio: %1$s</string>
     <string name="repo_search_hint">Wyszukaj w GitHubie: „%1$s”</string>
+    <string name="error_private_no_token">Nie znaleziono repozytorium (404). Jeśli jest prywatne, zaloguj się tokenem GitHub.</string>
+    <string name="error_private_no_access">Brak dostępu do repozytorium. Sprawdź, czy token ma zakres „repo” (classic) lub dostęp do tego repo z Contents read (fine-grained).</string>
+    <string name="my_repos">Moje repo</string>
+    <string name="private_repo">Prywatne repozytorium</string>
+    <string name="token_save_failed">Nie udało się bezpiecznie zapisać tokenu</string>
+    <string name="token_missing_repo_scope">Ten token nie ma zakresu „repo” — prywatne repozytoria mogą się nie otworzyć.</string>
 </resources>

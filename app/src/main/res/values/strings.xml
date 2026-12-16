@@ -177,4 +177,10 @@
     <string name="token_scope_hint">For private repositories the token needs the “repo” scope.</string>
     <string name="last_opened_file">Last opened: %1$s</string>
     <string name="repo_search_hint">Search GitHub for “%1$s”</string>
+    <string name="error_private_no_token">Repository not found (404). If it is private, sign in with a GitHub token.</string>
+    <string name="error_private_no_access">No access to this repository. Check that the token has the “repo” scope (classic) or access to this repo with Contents read (fine-grained).</string>
+    <string name="my_repos">My repos</string>
+    <string name="private_repo">Private repository</string>
+    <string name="token_save_failed">Could not save the token securely</string>
+    <string name="token_missing_repo_scope">This token has no “repo” scope — private repositories may not open.</string>
 </resources>

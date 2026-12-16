@@ -20,14 +20,22 @@ data class GhResponse(
     val body: String,
     val remaining: String?,
     val limit: String?,
-    val reset: String? = null
+    val reset: String? = null,
+    val scopes: String? = null
 )
 
 data class GhRepo(
     val owner: String,
     val name: String,
     val description: String?,
-    val stars: Int
+    val stars: Int,
+    val isPrivate: Boolean = false
+)
+
+data class TokenCheck(
+    val valid: Boolean,
+    val login: String?,
+    val scopes: String?
 )
 
 object GitHubApi {
@@ -48,8 +56,9 @@ object GitHubApi {
         val remaining = conn.getHeaderField("X-RateLimit-Remaining")
         val limit = conn.getHeaderField("X-RateLimit-Limit")
         val reset = conn.getHeaderField("X-RateLimit-Reset")
+        val scopes = conn.getHeaderField("X-OAuth-Scopes")
         conn.disconnect()
-        return GhResponse(code, body, remaining, limit, reset)
+        return GhResponse(code, body, remaining, limit, reset, scopes)
     }
 
     /** Searches files and folders recursively inside [prefix] of a repository branch. */
@@ -254,7 +263,42 @@ object GitHubApi {
             val parts = fullName.split("/", limit = 2)
             if (parts.size != 2) continue
             val desc = o.optString("description").takeIf { it != "null" && it.isNotBlank() }
-            result.add(GhRepo(parts[0], parts[1], desc, o.optInt("stargazers_count", 0)))
+            result.add(GhRepo(parts[0], parts[1], desc, o.optInt("stargazers_count", 0), o.optBoolean("private", false)))
+        }
+        return result
+    }
+
+    fun validateToken(token: String): TokenCheck {
+        val r = request("/user", token)
+        if (r.code == 401) return TokenCheck(false, null, null)
+        if (r.code !in 200..299) return TokenCheck(false, null, null)
+        val login = JSONObject(r.body).optString("login").takeIf { it.isNotBlank() }
+        return TokenCheck(true, login, r.scopes)
+    }
+
+    fun listMyRepos(token: String?): List<GhRepo> {
+        if (token.isNullOrBlank()) return emptyList()
+        val r = request("/user/repos?sort=updated&per_page=50&affiliation=owner,collaborator,organization_member", token)
+        if (r.code == 401) throw Exception("Invalid token")
+        if (r.code == 403) throw Exception("Rate limit exceeded")
+        if (r.code !in 200..299) throw Exception("HTTP ${r.code}")
+        val arr = JSONArray(r.body)
+        val result = mutableListOf<GhRepo>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val fullName = o.optString("full_name")
+            val parts = fullName.split("/", limit = 2)
+            if (parts.size != 2) continue
+            val desc = o.optString("description").takeIf { it != "null" && it.isNotBlank() }
+            result.add(
+                GhRepo(
+                    owner = parts[0],
+                    name = parts[1],
+                    description = desc,
+                    stars = o.optInt("stargazers_count", 0),
+                    isPrivate = o.optBoolean("private", false)
+                )
+            )
         }
         return result
     }

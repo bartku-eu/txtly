@@ -164,7 +164,7 @@ fun GitHubScreen(
     val searchFocus = remember { FocusRequester() }
     var clipboardText by remember { mutableStateOf<String?>(null) }
 
-    var input by remember { mutableStateOf(settingsRepo.githubLastRepo ?: "") }
+    var input by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var rateRemaining by remember { mutableStateOf<Int?>(null) }
@@ -201,6 +201,12 @@ fun GitHubScreen(
     var readmeError by remember { mutableStateOf<String?>(null) }
     var rateReset by remember { mutableStateOf<Long?>(null) }
     var userLogin by remember { mutableStateOf<String?>(null) }
+    var tokenScopes by remember { mutableStateOf<String?>(null) }
+    var tokenValidating by remember { mutableStateOf(false) }
+    var tokenValidationError by remember { mutableStateOf<String?>(null) }
+    var myRepos by remember { mutableStateOf<List<com.txtly.app.data.github.GhRepo>>(emptyList()) }
+    var myReposLoading by remember { mutableStateOf(false) }
+    var myReposError by remember { mutableStateOf<String?>(null) }
 
     val zipSaveLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
@@ -573,9 +579,13 @@ fun GitHubScreen(
             } catch (e: Exception) {
                 val msg = e.message ?: e.toString()
                 error = when {
-                    !isNetworkAvailable() -> "No network connection"
-                    msg.contains("404") || msg.contains("not found", ignoreCase = true) || msg.contains("Repository not found") -> "Repository not found (404). Check the URL or sign in for private repos."
-                    msg.contains("403") || msg.contains("rate", ignoreCase = true) -> "Rate limit exceeded or access denied (403)"
+                    !isNetworkAvailable() -> context.getString(R.string.error_network)
+                    msg.contains("401") || msg.contains("invalid token", ignoreCase = true) -> context.getString(R.string.error_invalid_token)
+                    msg.contains("404") || msg.contains("not found", ignoreCase = true) || msg.contains("Repository not found") -> {
+                        if (settingsRepo.githubToken.isNullOrBlank()) context.getString(R.string.error_private_no_token)
+                        else context.getString(R.string.error_private_no_access)
+                    }
+                    msg.contains("403") || msg.contains("rate", ignoreCase = true) -> context.getString(R.string.error_rate_limit)
                     msg.contains("timeout", ignoreCase = true) -> "Request timed out"
                     msg.contains("JSONException") || msg.contains("parse", ignoreCase = true) -> "Invalid response from GitHub"
                     else -> msg
@@ -601,6 +611,7 @@ fun GitHubScreen(
         showSearch = false
         searchQuery = ""
         searchResults = emptyList()
+        input = ""
         currentOwner = owner
         currentRepo = repo
         fetchContents(owner, repo, branch, path ?: "")
@@ -620,6 +631,7 @@ fun GitHubScreen(
                 currentBranch = null
                 currentOwner = ""
                 currentRepo = ""
+                input = ""
                 error = null
                 showSearch = false
                 searchQuery = ""
@@ -678,11 +690,34 @@ fun GitHubScreen(
 
     LaunchedEffect(showSignIn, token) {
         if (showSignIn && !token.isNullOrBlank()) {
-            userLogin = withContext(Dispatchers.IO) {
-                runCatching { GitHubApi.fetchUserLogin(token) }.getOrNull()
+            val check = withContext(Dispatchers.IO) {
+                runCatching { GitHubApi.validateToken(token.orEmpty()) }.getOrNull()
             }
+            userLogin = check?.login
+            tokenScopes = check?.scopes
         } else if (token.isNullOrBlank()) {
             userLogin = null
+            tokenScopes = null
+        }
+    }
+
+    LaunchedEffect(token, currentOwner, currentRepo, refreshKey) {
+        if (!token.isNullOrBlank() && currentOwner.isBlank() && currentRepo.isBlank()) {
+            myReposLoading = true
+            myReposError = null
+            try {
+                myRepos = withContext(Dispatchers.IO) {
+                    GitHubApi.listMyRepos(token)
+                }
+            } catch (e: Exception) {
+                myReposError = e.message ?: context.getString(R.string.copy_failed)
+                myRepos = emptyList()
+            }
+            myReposLoading = false
+        } else if (token.isNullOrBlank()) {
+            myRepos = emptyList()
+            myReposLoading = false
+            myReposError = null
         }
     }
 
@@ -854,6 +889,7 @@ fun GitHubScreen(
                             IconButton(onClick = {
                                 tokenInput = ""
                                 showToken = false
+                                tokenValidationError = null
                                 showSignIn = true
                             }) {
                                 Icon(
@@ -1158,25 +1194,36 @@ fun GitHubScreen(
                             )
                         },
                         trailingIcon = {
-                            IconButton(onClick = {
-                                val clip = readClipboard()
-                                val detected = GitHubApi.detectGithubLink(clip)
-                                if (detected != null) {
-                                    input = detected
-                                    clipboardText = detected
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.clipboard_no_github_link),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (input.isNotEmpty()) {
+                                    IconButton(onClick = { input = "" }) {
+                                        Icon(
+                                            painterResource(R.drawable.ic_close),
+                                            contentDescription = stringResource(R.string.clear_search),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
-                            }) {
-                                Icon(
-                                    painterResource(R.drawable.ic_paste),
-                                    contentDescription = stringResource(R.string.paste_from_clipboard),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                IconButton(onClick = {
+                                    val clip = readClipboard()
+                                    val detected = GitHubApi.detectGithubLink(clip)
+                                    if (detected != null) {
+                                        input = detected
+                                        clipboardText = detected
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.clipboard_no_github_link),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_paste),
+                                        contentDescription = stringResource(R.string.paste_from_clipboard),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     )
@@ -1184,10 +1231,7 @@ fun GitHubScreen(
                     if (suggestion != null && suggestion != input) {
                         val suggestionLabel = GitHubApi.parseRepo(suggestion)?.let { "${it.first}/${it.second}" } ?: suggestion
                         Surface(
-                            onClick = {
-                                input = suggestion
-                                openRepo(suggestion)
-                            },
+                            onClick = { openRepo(suggestion) },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -1220,7 +1264,7 @@ fun GitHubScreen(
                         shape = RoundedCornerShape(16.dp)
                     ) { Text(stringResource(R.string.open)) }
                     TextButton(
-                        onClick = { input = "github/docs"; openRepo(input) },
+                        onClick = { openRepo("github/docs") },
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     ) {
                         Text(stringResource(R.string.try_github_docs), style = MaterialTheme.typography.bodySmall)
@@ -1278,61 +1322,127 @@ fun GitHubScreen(
                                 Text(stringResource(R.string.favorites), style = MaterialTheme.typography.labelLarge)
                             }
                         }
-                    }
-                    if (rootTab == "recent") {
-                        if (filteredRecentRepos.isEmpty()) {
-                            Text(
-                                stringResource(R.string.no_results),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else {
-                            filteredRecentRepos.forEach { entry ->
-                                val parts = entry.split("|", limit = 2)
-                                val name = parts[0]
-                                val desc = parts.getOrElse(1) { "" }
-                                val owner = name.substringBefore('/')
-                                val repo = name.substringAfter('/', "")
-                                val isFav = favoriteRepos.any { "${it.repoOwner}/${it.repoName}" == name }
-                                GithubRepoCard(
-                                    name = name,
-                                    desc = desc.ifBlank { null },
-                                    isFavorite = isFav,
-                                    lastFileName = recentFilesByRepo[name],
-                                    onClick = {
-                                        input = name
-                                        openRepo(name)
-                                    },
-                                    onToggleFavorite = { toggleFavoriteRepo(owner, repo) },
-                                    onRemoveRecent = { removeRecentRepo(owner, repo) },
-                                    onDownloadZip = { downloadZipRepo(owner, repo) }
+                        if (!token.isNullOrBlank()) {
+                            Surface(
+                                onClick = { rootTab = "mine" },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (rootTab == "mine") MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                contentColor = if (rootTab == "mine") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (rootTab == "mine") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                                 )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(painterResource(R.drawable.ic_account), contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Text(stringResource(R.string.my_repos), style = MaterialTheme.typography.labelLarge)
+                                }
                             }
                         }
-                    } else {
-                        if (filteredFavoriteRepos.isEmpty()) {
-                            Text(
-                                stringResource(R.string.no_favorites),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else {
-                            filteredFavoriteRepos.forEach { rf ->
-                                val owner = rf.repoOwner.orEmpty()
-                                val repo = rf.repoName.orEmpty()
-                                val name = "$owner/$repo"
-                                val desc = recentRepos.firstOrNull { it == name || it.startsWith("$name|") }?.split("|", limit = 2)?.getOrNull(1)
-                                GithubRepoCard(
-                                    name = name,
-                                    desc = desc?.takeIf { it.isNotBlank() },
-                                    isFavorite = true,
-                                    lastFileName = recentFilesByRepo[name],
-                                    onClick = {
-                                        input = name
-                                        openRepo(name)
-                                    },
-                                    onToggleFavorite = { toggleFavoriteEntry(rf) },
-                                    onRemoveRecent = null,
-                                    onDownloadZip = { downloadZipRepo(owner, repo) }
+                    }
+                    when (rootTab) {
+                        "recent" -> {
+                            if (filteredRecentRepos.isEmpty()) {
+                                Text(
+                                    stringResource(R.string.no_results),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            } else {
+                                filteredRecentRepos.forEach { entry ->
+                                    val parts = entry.split("|", limit = 2)
+                                    val name = parts[0]
+                                    val desc = parts.getOrElse(1) { "" }
+                                    val owner = name.substringBefore('/')
+                                    val repo = name.substringAfter('/', "")
+                                    val isFav = favoriteRepos.any { "${it.repoOwner}/${it.repoName}" == name }
+                                    val isPrivate = myRepos.any { it.owner == owner && it.name == repo && it.isPrivate }
+                                    GithubRepoCard(
+                                        name = name,
+                                        desc = desc.ifBlank { null },
+                                        isFavorite = isFav,
+                                        isPrivate = isPrivate,
+                                        lastFileName = recentFilesByRepo[name],
+                                        onClick = { openRepo(name) },
+                                        onToggleFavorite = { toggleFavoriteRepo(owner, repo) },
+                                        onRemoveRecent = { removeRecentRepo(owner, repo) },
+                                        onDownloadZip = { downloadZipRepo(owner, repo) }
+                                    )
+                                }
+                            }
+                        }
+                        "favorites" -> {
+                            if (filteredFavoriteRepos.isEmpty()) {
+                                Text(
+                                    stringResource(R.string.no_favorites),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                filteredFavoriteRepos.forEach { rf ->
+                                    val owner = rf.repoOwner.orEmpty()
+                                    val repo = rf.repoName.orEmpty()
+                                    val name = "$owner/$repo"
+                                    val desc = recentRepos.firstOrNull { it == name || it.startsWith("$name|") }?.split("|", limit = 2)?.getOrNull(1)
+                                    val isPrivate = myRepos.any { it.owner == owner && it.name == repo && it.isPrivate }
+                                    GithubRepoCard(
+                                        name = name,
+                                        desc = desc?.takeIf { it.isNotBlank() },
+                                        isFavorite = true,
+                                        isPrivate = isPrivate,
+                                        lastFileName = recentFilesByRepo[name],
+                                        onClick = { openRepo(name) },
+                                        onToggleFavorite = { toggleFavoriteEntry(rf) },
+                                        onRemoveRecent = null,
+                                        onDownloadZip = { downloadZipRepo(owner, repo) }
+                                    )
+                                }
+                            }
+                        }
+                        else -> {
+                            when {
+                                myReposLoading -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                myReposError != null -> Text(
+                                    myReposError ?: "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                myRepos.isEmpty() -> Text(
+                                    stringResource(R.string.no_results),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                else -> {
+                                    val query = normalizedRootQuery
+                                    val filtered = if (query.isBlank()) myRepos
+                                    else myRepos.filter {
+                                        "${it.owner}/${it.name}".contains(query, ignoreCase = true) ||
+                                            it.description.orEmpty().contains(query, ignoreCase = true)
+                                    }
+                                    if (filtered.isEmpty()) {
+                                        Text(
+                                            stringResource(R.string.no_results),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        filtered.forEach { repoItem ->
+                                            val name = "${repoItem.owner}/${repoItem.name}"
+                                            val isFav = favoriteRepos.any { "${it.repoOwner}/${it.repoName}" == name }
+                                            GithubRepoCard(
+                                                name = name,
+                                                desc = repoItem.description,
+                                                isFavorite = isFav,
+                                                isPrivate = repoItem.isPrivate,
+                                                lastFileName = recentFilesByRepo[name],
+                                                onClick = { openRepo(name) },
+                                                onToggleFavorite = { toggleFavoriteRepo(repoItem.owner, repoItem.name) },
+                                                onRemoveRecent = null,
+                                                onDownloadZip = { downloadZipRepo(repoItem.owner, repoItem.name) }
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1359,12 +1469,10 @@ fun GitHubScreen(
                                     name = name,
                                     desc = repo.description,
                                     isFavorite = isFav,
+                                    isPrivate = repo.isPrivate,
                                     lastFileName = recentFilesByRepo[name],
                                     stars = repo.stars,
-                                    onClick = {
-                                        input = name
-                                        openRepo(name)
-                                    },
+                                    onClick = { openRepo(name) },
                                     onToggleFavorite = { toggleFavoriteRepo(repo.owner, repo.name) },
                                     onRemoveRecent = null,
                                     onDownloadZip = { downloadZipRepo(repo.owner, repo.name) }
@@ -1765,6 +1873,14 @@ fun GitHubScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    val scopes = tokenScopes
+                    if (!scopes.isNullOrBlank() && !scopes.contains("repo") && !token.orEmpty().startsWith("github_pat_")) {
+                        Text(
+                            stringResource(R.string.token_missing_repo_scope),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                     Text(
                         stringResource(R.string.token_saved_on_device),
                         style = MaterialTheme.typography.bodySmall,
@@ -1773,9 +1889,12 @@ fun GitHubScreen(
                     Spacer(Modifier.height(4.dp))
                     Button(
                         onClick = {
-                            settingsRepo.githubToken = null
+                            settingsRepo.saveGithubToken(null)
                             token = null
                             tokenInput = ""
+                            tokenScopes = null
+                            userLogin = null
+                            tokenValidationError = null
                             refreshKey++
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -1790,7 +1909,10 @@ fun GitHubScreen(
                     }
                     OutlinedTextField(
                         value = tokenInput,
-                        onValueChange = { tokenInput = it },
+                        onValueChange = {
+                            tokenInput = it
+                            tokenValidationError = null
+                        },
                         label = { Text(stringResource(R.string.token_hint)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
@@ -1809,21 +1931,51 @@ fun GitHubScreen(
                             }
                         }
                     )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    tokenValidationError?.let { message ->
+                        Text(
+                            message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { showSignIn = false }) { Text(stringResource(R.string.cancel)) }
+                        if (tokenValidating) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        }
                         Button(
                             onClick = {
                                 val newToken = tokenInput.trim()
-                                if (newToken.isNotEmpty()) {
-                                    settingsRepo.githubToken = newToken
-                                    token = newToken
-                                    tokenInput = ""
-                                    showToken = false
-                                    showSignIn = false
-                                    refreshKey++
+                                if (newToken.isNotEmpty() && !tokenValidating) {
+                                    tokenValidating = true
+                                    tokenValidationError = null
+                                    scope.launch {
+                                        val check = withContext(Dispatchers.IO) {
+                                            runCatching { GitHubApi.validateToken(newToken) }.getOrNull()
+                                        }
+                                        if (check == null || !check.valid) {
+                                            tokenValidationError = context.getString(R.string.error_invalid_token)
+                                            tokenValidating = false
+                                        } else {
+                                            val saved = settingsRepo.saveGithubToken(newToken)
+                                            if (!saved || settingsRepo.githubToken != newToken) {
+                                                tokenValidationError = context.getString(R.string.token_save_failed)
+                                                tokenValidating = false
+                                            } else {
+                                                token = newToken
+                                                userLogin = check.login
+                                                tokenScopes = check.scopes
+                                                tokenInput = ""
+                                                showToken = false
+                                                tokenValidating = false
+                                                showSignIn = false
+                                                refreshKey++
+                                            }
+                                        }
+                                    }
                                 }
                             },
-                            enabled = tokenInput.isNotBlank(),
+                            enabled = tokenInput.isNotBlank() && !tokenValidating,
                             shape = RoundedCornerShape(12.dp)
                         ) { Text(stringResource(R.string.sign_in)) }
                     }
@@ -1843,7 +1995,8 @@ private fun GithubRepoCard(
     onToggleFavorite: () -> Unit,
     onRemoveRecent: (() -> Unit)?,
     onDownloadZip: () -> Unit,
-    stars: Int? = null
+    stars: Int? = null,
+    isPrivate: Boolean = false
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     SwipeableItem(
@@ -1869,12 +2022,23 @@ private fun GithubRepoCard(
                     modifier = Modifier.padding(end = 12.dp).size(24.dp)
                 )
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        name,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            name,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (isPrivate) {
+                            Icon(
+                                painterResource(R.drawable.ic_lock),
+                                contentDescription = stringResource(R.string.private_repo),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
                     if (!desc.isNullOrBlank()) {
                         Text(
                             desc,
