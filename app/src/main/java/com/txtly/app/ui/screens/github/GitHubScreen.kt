@@ -993,8 +993,8 @@ if ((currentOwner.isBlank() || currentRepo.isBlank()) && showRepoSearch) {
                         placeholder = stringResource(
                             if (onlyMineRepos) R.string.search_repos_mine_hint else R.string.search_repos_hint
                         ),
-                        leadingIconRes = R.drawable.ic_public,
-                        leadingIconTint = if (onlyMineRepos) MaterialTheme.colorScheme.primary
+                        leadingIconRes = if (onlyMineRepos) R.drawable.ic_account else R.drawable.ic_public,
+                        leadingIconTint = if (!onlyMineRepos) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         onLeadingIconClick = {
                             onlyMineRepos = !onlyMineRepos

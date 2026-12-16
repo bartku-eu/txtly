@@ -190,7 +190,7 @@
     <string name="github_my_repos_title">Moje repozytoria</string>
     <string name="search_repos_hint">Szukaj repozytoriów…</string>
     <string name="only_mine">Tylko moje</string>
-    <string name="search_repos_mine_hint">Szukaj tylko moich repozytoriów…</string>
+    <string name="search_repos_mine_hint">Szukaj w moich repozytoriach…</string>
     <string name="search_scope_all">Szukam w całym GitHubie</string>
-    <string name="search_scope_mine">Szukam tylko w moich repozytoriach</string>
+    <string name="search_scope_mine">Szukam we wszystkich moich repozytoriach</string>
 </resources>

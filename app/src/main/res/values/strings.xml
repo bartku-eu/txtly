@@ -192,5 +192,5 @@
     <string name="only_mine">Only mine</string>
     <string name="search_repos_mine_hint">Search my repositories…</string>
     <string name="search_scope_all">Searching all of GitHub</string>
-    <string name="search_scope_mine">Searching only my repositories</string>
+    <string name="search_scope_mine">Searching all my repositories</string>
 </resources>
