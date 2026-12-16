@@ -180,6 +180,7 @@ fun GitHubScreen(
     var showToken by remember { mutableStateOf(false) }
     var recentRepos by remember { mutableStateOf(settingsRepo.githubRecentRepos) }
     var offlineNotice by remember { mutableStateOf(false) }
+    var emptyRepo by remember { mutableStateOf(false) }
     var branches by remember { mutableStateOf<List<String>>(emptyList()) }
     var branchesLoading by remember { mutableStateOf(false) }
     var branchesError by remember { mutableStateOf<String?>(null) }
@@ -431,7 +432,8 @@ fun GitHubScreen(
         val path: String? = null,
         val remaining: String? = null,
         val limit: String? = null,
-        val description: String? = null
+        val description: String? = null,
+        val empty: Boolean = false
     )
 
     fun tryOfflineListing(owner: String, repo: String, branch: String?, path: String): Boolean {
@@ -489,7 +491,21 @@ fun GitHubScreen(
                     val apiPath = if (path.isBlank()) "/repos/$owner/$repo/contents?ref=$br"
                     else "/repos/$owner/$repo/contents/$path?ref=$br"
                     val r = GitHubApi.request(apiPath, settingsRepo.githubToken)
-                    if (r.code == 404) throw Exception("Not found")
+                    if (r.code == 404) {
+                        if (r.body.contains("empty", ignoreCase = true)) {
+                            return@withContext FetchOutcome(
+                                isFile = false,
+                                branch = br,
+                                files = emptyList(),
+                                path = path,
+                                remaining = r.remaining,
+                                limit = r.limit,
+                                description = desc,
+                                empty = true
+                            )
+                        }
+                        throw Exception("Not found")
+                    }
                     if (r.code == 403) throw Exception("Rate limit exceeded")
                     if (r.code !in 200..299) throw Exception("HTTP ${r.code}")
 
@@ -538,6 +554,7 @@ fun GitHubScreen(
 
                 updateRate(outcome.remaining)
                 offlineNotice = false
+                emptyRepo = outcome.empty
                 if (outcome.isFile) {
                     val u = outcome.uri
                     val n = outcome.name
@@ -612,6 +629,7 @@ fun GitHubScreen(
         searchQuery = ""
         searchResults = emptyList()
         input = ""
+        emptyRepo = false
         currentOwner = owner
         currentRepo = repo
         fetchContents(owner, repo, branch, path ?: "")
@@ -625,13 +643,14 @@ fun GitHubScreen(
                 fetchContents(currentOwner, currentRepo, currentBranch, parent)
             }
             openedWithInitialTarget -> onBack()
-            files.isNotEmpty() || currentBranch != null -> {
+            files.isNotEmpty() || currentBranch != null || currentOwner.isNotBlank() || currentRepo.isNotBlank() -> {
                 files = emptyList()
                 currentPath = ""
                 currentBranch = null
                 currentOwner = ""
                 currentRepo = ""
                 input = ""
+                emptyRepo = false
                 error = null
                 showSearch = false
                 searchQuery = ""
@@ -1496,6 +1515,15 @@ fun GitHubScreen(
             error?.let {
                 Spacer(Modifier.height(16.dp))
                 Text(it, color = MaterialTheme.colorScheme.error)
+            }
+
+            if (emptyRepo && !loading && error == null) {
+                Spacer(Modifier.height(24.dp))
+                Text(
+                    stringResource(R.string.github_empty_repo),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
 
             if (files.isNotEmpty()) {

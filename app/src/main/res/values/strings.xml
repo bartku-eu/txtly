@@ -185,4 +185,5 @@
     <string name="token_missing_repo_scope">This token has no “repo” scope — private repositories may not open.</string>
     <string name="export_saved">Saved</string>
     <string name="export_save_failed">Could not save the file</string>
+    <string name="github_empty_repo">This repository is empty — there are no files yet.</string>
 </resources>

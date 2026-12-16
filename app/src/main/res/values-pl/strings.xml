@@ -185,4 +185,5 @@
     <string name="token_missing_repo_scope">Ten token nie ma zakresu „repo” — prywatne repozytoria mogą się nie otworzyć.</string>
     <string name="export_saved">Zapisano</string>
     <string name="export_save_failed">Nie udało się zapisać pliku</string>
+    <string name="github_empty_repo">Repozytorium jest puste — nie ma jeszcze żadnych plików.</string>
 </resources>
