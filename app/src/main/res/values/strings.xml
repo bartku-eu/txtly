@@ -41,8 +41,8 @@
     <string name="favorites">Favorites</string>
     <string name="appearance">Appearance</string>
     <string name="export">Export</string>
-    <string name="export_pdf">Export PDF</string>
-    <string name="export_html">Export HTML</string>
+    <string name="export_pdf">Save PDF</string>
+    <string name="export_html">Save HTML</string>
     <string name="select_all">Select all</string>
     <string name="copy">Copy</string>
     <string name="cut">Cut</string>
@@ -121,8 +121,8 @@
     <string name="manage_access">Manage access</string>
     <string name="read_only_message_provider">This file cannot be written in place (for example a cloud document). Save your changes as a copy.</string>
     <string name="previous">Previous</string>
-    <string name="export_pdf_desc">Print-ready document</string>
-    <string name="export_html_desc">Formatted web page</string>
+    <string name="export_pdf_desc">Save the PDF file on your device</string>
+    <string name="export_html_desc">Save the HTML page on your device</string>
     <string name="search_files_hint">Search files…</string>
     <string name="clear_search">Clear search</string>
     <string name="filter_all">All</string>
@@ -183,4 +183,6 @@
     <string name="private_repo">Private repository</string>
     <string name="token_save_failed">Could not save the token securely</string>
     <string name="token_missing_repo_scope">This token has no “repo” scope — private repositories may not open.</string>
+    <string name="export_saved">Saved</string>
+    <string name="export_save_failed">Could not save the file</string>
 </resources>

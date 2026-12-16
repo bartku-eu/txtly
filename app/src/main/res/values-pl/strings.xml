@@ -41,8 +41,8 @@
     <string name="favorites">Ulubione</string>
     <string name="appearance">Wygląd</string>
     <string name="export">Eksportuj</string>
-    <string name="export_pdf">Eksportuj PDF</string>
-    <string name="export_html">Eksportuj HTML</string>
+    <string name="export_pdf">Zapisz PDF</string>
+    <string name="export_html">Zapisz HTML</string>
     <string name="select_all">Zaznacz wszystko</string>
     <string name="copy">Kopiuj</string>
     <string name="cut">Wytnij</string>
@@ -121,8 +121,8 @@
     <string name="manage_access">Zarządzaj dostępem</string>
     <string name="read_only_message_provider">Tego pliku nie można zapisać w oryginale (np. dokument w chmurze). Zapisz zmiany jako kopię.</string>
     <string name="previous">Poprzedni</string>
-    <string name="export_pdf_desc">Dokument gotowy do druku</string>
-    <string name="export_html_desc">Sformatowana strona internetowa</string>
+    <string name="export_pdf_desc">Zapisz plik PDF na urządzeniu</string>
+    <string name="export_html_desc">Zapisz stronę HTML na urządzeniu</string>
     <string name="search_files_hint">Szukaj plików…</string>
     <string name="clear_search">Wyczyść wyszukiwanie</string>
     <string name="filter_all">Wszystkie</string>
@@ -183,4 +183,6 @@
     <string name="private_repo">Prywatne repozytorium</string>
     <string name="token_save_failed">Nie udało się bezpiecznie zapisać tokenu</string>
     <string name="token_missing_repo_scope">Ten token nie ma zakresu „repo” — prywatne repozytoria mogą się nie otworzyć.</string>
+    <string name="export_saved">Zapisano</string>
+    <string name="export_save_failed">Nie udało się zapisać pliku</string>
 </resources>

@@ -4,6 +4,7 @@ import android.Manifest
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import java.io.File
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -163,6 +164,7 @@ fun EditorScreen(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showFabMenu by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var pendingExportFile by remember { mutableStateOf<File?>(null) }
     var showColorDialog by remember { mutableStateOf(false) }
     var showColorRow by remember { mutableStateOf(false) }
     var showSizeRow by remember { mutableStateOf(false) }
@@ -315,19 +317,61 @@ fun EditorScreen(
         }
     }
 
-    fun exportPdf() {
+    fun exportSuggestedName(ext: String): String {
+        val base = currentName.substringBeforeLast('.', currentName).ifBlank { "document" }
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return "$base.$ext"
+    }
+
+    fun copyExportToUri(uri: android.net.Uri) {
+        val file = pendingExportFile
+        pendingExportFile = null
+        if (file == null) return
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        file.inputStream().use { it.copyTo(out) }
+                    } ?: throw Exception("Cannot open output")
+                }
+                Toast.makeText(context, context.getString(R.string.export_saved), Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(context, context.getString(R.string.export_save_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri -> if (uri != null) copyExportToUri(uri) else pendingExportFile = null }
+
+    val htmlExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/html")
+    ) { uri -> if (uri != null) copyExportToUri(uri) else pendingExportFile = null }
+
+    fun exportPdf(share: Boolean = false) {
         scope.launch {
             try {
                 val file = withContext(Dispatchers.IO) { ExportUtils.writePdf(context, textFieldValue.text, currentName) }
-                ExportUtils.share(context, file, "application/pdf")
+                if (share) {
+                    ExportUtils.share(context, file, "application/pdf")
+                } else {
+                    pendingExportFile = file
+                    pdfExportLauncher.launch(exportSuggestedName("pdf"))
+                }
             } catch (e: Exception) { error = e.message }
         }
     }
-    fun exportHtml() {
+    fun exportHtml(share: Boolean = false) {
         scope.launch {
             try {
                 val file = withContext(Dispatchers.IO) { ExportUtils.writeHtml(context, textFieldValue.text, currentName) }
-                ExportUtils.share(context, file, "text/html")
+                if (share) {
+                    ExportUtils.share(context, file, "text/html")
+                } else {
+                    pendingExportFile = file
+                    htmlExportLauncher.launch(exportSuggestedName("html"))
+                }
             } catch (e: Exception) { error = e.message }
         }
     }
@@ -787,9 +831,21 @@ fun EditorScreen(
                     leadingContent = {
                         Icon(painterResource(R.drawable.ic_file), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     },
+                    trailingContent = {
+                        IconButton(onClick = {
+                            showExportDialog = false
+                            exportPdf(share = true)
+                        }) {
+                            Icon(
+                                painterResource(R.drawable.ic_share),
+                                contentDescription = stringResource(R.string.share),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
                     modifier = Modifier.clickable {
                         showExportDialog = false
-                        exportPdf()
+                        exportPdf(share = false)
                     }
                 )
                 ListItem(
@@ -798,9 +854,21 @@ fun EditorScreen(
                     leadingContent = {
                         Icon(painterResource(R.drawable.ic_file), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     },
+                    trailingContent = {
+                        IconButton(onClick = {
+                            showExportDialog = false
+                            exportHtml(share = true)
+                        }) {
+                            Icon(
+                                painterResource(R.drawable.ic_share),
+                                contentDescription = stringResource(R.string.share),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
                     modifier = Modifier.clickable {
                         showExportDialog = false
-                        exportHtml()
+                        exportHtml(share = false)
                     }
                 )
             }
