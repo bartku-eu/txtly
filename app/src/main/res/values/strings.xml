@@ -54,11 +54,11 @@
     <string name="search">Search</string>
     <string name="menu">Menu</string>
     <string name="preview">Preview</string>
-    <string name="reader">Reader</string>
-    <string name="fix_diagrams">Fix Diagrams</string>
-    <string name="fix_diagrams_desc">Align box-drawing characters in code blocks</string>
-    <string name="render_math">Render math formulas (LaTeX)</string>
-    <string name="render_math_desc">Formulas written as $...$ or $$...$$</string>
+    <string name="reader">Markdown preview</string>
+    <string name="fix_diagrams">Diagrams in code blocks</string>
+    <string name="fix_diagrams_desc">Fixed-width glyphs with horizontal scrolling</string>
+    <string name="render_math">LaTeX math</string>
+    <string name="render_math_desc">Rendered offline; inline $...$ and block $$...$$</string>
     <string name="sign_in">Sign in</string>
     <string name="signed_in">Signed in</string>
     <string name="sign_in_title">Sign in to GitHub</string>
@@ -137,4 +137,10 @@
     <string name="github_copy_title">File from GitHub</string>
     <string name="github_copy_message">Changes are not sent to the repository. A copy will be created on this device.</string>
     <string name="save_copy">Save copy…</string>
+    <string name="remove_recent_message">The file on your device will not be deleted.</string>
+    <string name="delete_confirm_message">Delete “%1$s”? This cannot be undone.</string>
+    <string name="reset_default">Default</string>
+    <string name="github_account">GitHub account</string>
+    <string name="paste_from_clipboard">Paste from clipboard</string>
+    <string name="clipboard_suggestion">From clipboard: %1$s</string>
 </resources>

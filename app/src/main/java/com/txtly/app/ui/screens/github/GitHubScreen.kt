@@ -1,6 +1,7 @@
 package com.txtly.app.ui.screens.github
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -27,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -42,9 +47,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
@@ -105,6 +112,7 @@ fun GitHubScreen(
     openFileOnLoad: Boolean = false
 ) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val settingsRepo = remember { SettingsRepository(context) }
     val recentRepo = remember { RecentFilesRepository(context) }
     val favoritesRepo = remember { FavoritesRepository(context) }
@@ -117,6 +125,7 @@ fun GitHubScreen(
     var searching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     val searchFocus = remember { FocusRequester() }
+    var clipboardText by remember { mutableStateOf<String?>(null) }
 
     var input by remember { mutableStateOf(settingsRepo.githubLastRepo ?: "") }
     var loading by remember { mutableStateOf(false) }
@@ -327,6 +336,12 @@ fun GitHubScreen(
         }
     }
 
+    LaunchedEffect(currentOwner, currentRepo) {
+        if (currentOwner.isBlank() || currentRepo.isBlank()) {
+            clipboardText = runCatching { clipboardManager.getText()?.text?.trim() }.getOrNull()
+        }
+    }
+
     LaunchedEffect(initialOwner, initialRepo) {
         if (!initialOwner.isNullOrBlank() && !initialRepo.isNullOrBlank()) {
             input = "$initialOwner/$initialRepo"
@@ -424,7 +439,14 @@ fun GitHubScreen(
         topBar = {
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)) {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.open_from_github), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    title = {
+                        Text(
+                            if (currentOwner.isBlank() || currentRepo.isBlank()) stringResource(R.string.github)
+                            else stringResource(R.string.open_from_github),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     modifier = Modifier.statusBarsPadding(),
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     navigationIcon = {
@@ -435,6 +457,15 @@ fun GitHubScreen(
                         }
                     },
                     actions = {
+                        if (currentOwner.isBlank() || currentRepo.isBlank()) {
+                            IconButton(onClick = { showSignIn = true }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_account),
+                                    contentDescription = stringResource(R.string.github_account),
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                         if (currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
                             IconButton(onClick = {
                                 if (showSearch) closeSearch() else showSearch = true
@@ -480,22 +511,6 @@ fun GitHubScreen(
             ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // status row only on the root GitHub screen (repo input / login)
-            if (currentOwner.isBlank() || currentRepo.isBlank()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(onClick = { showSignIn = true }) {
-                        Text(if (token.isNullOrBlank()) stringResource(R.string.sign_in) else stringResource(R.string.signed_in))
-                    }
-                    Text(rateText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-
-                Spacer(Modifier.height(24.dp))
-            }
-
             if (showSearch && searchQuery.isNotBlank()) {
                 if (searching) {
                     Spacer(Modifier.height(16.dp))
@@ -569,43 +584,134 @@ fun GitHubScreen(
                     }
                 }
             } else {
-            // centered section (only when no files loaded)
-            if (files.isEmpty() && !loading) {
-                Icon(painterResource(R.drawable.ic_github), contentDescription = "GitHub", modifier = Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onSurface)
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.open_from_github), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Text(stringResource(R.string.github_url_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(16.dp))
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    label = { Text(stringResource(R.string.github_url_hint)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = { openRepo(input) },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(R.string.open)) }
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { input = "github/docs"; openRepo(input) }) {
-                    Text(stringResource(R.string.try_github_docs), style = MaterialTheme.typography.bodySmall)
-                }
-                if (recentRepos.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
-                    Text(stringResource(R.string.github_recent), style = MaterialTheme.typography.titleMedium)
-                    LazyColumn {
-                        items(recentRepos, key = { it }) { entry ->
+            // root screen: compact address bar, clipboard hint and recent repos
+            if ((currentOwner.isBlank() || currentRepo.isBlank()) && !loading) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        placeholder = { Text(stringResource(R.string.github_url_hint)) },
+                        leadingIcon = {
+                            Icon(
+                                painterResource(R.drawable.ic_github),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = {
+                                val clip = runCatching { clipboardManager.getText()?.text?.trim() }.getOrNull().orEmpty()
+                                if (clip.isNotEmpty()) {
+                                    input = clip
+                                    clipboardText = clip
+                                }
+                            }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_paste),
+                                    contentDescription = stringResource(R.string.paste_from_clipboard),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    )
+                    val suggestion = clipboardText?.trim().orEmpty()
+                    if (suggestion.isNotEmpty() && suggestion != input && GitHubApi.parseRepo(suggestion) != null) {
+                        Surface(
+                            onClick = {
+                                input = suggestion
+                                openRepo(suggestion)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_paste),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    stringResource(R.string.clipboard_suggestion, suggestion.take(48)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = { openRepo(input) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp)
+                    ) { Text(stringResource(R.string.open)) }
+                    TextButton(
+                        onClick = { input = "github/docs"; openRepo(input) },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text(stringResource(R.string.try_github_docs), style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (recentRepos.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.github_recent),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        recentRepos.forEach { entry ->
                             val parts = entry.split("|", limit = 2)
                             val name = parts[0]
                             val desc = parts.getOrElse(1) { "" }
-                            Column(
-                                modifier = Modifier.fillMaxWidth().clickable { input = name; openRepo(name) }.padding(vertical = 8.dp)
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    input = name
+                                    openRepo(name)
+                                },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                             ) {
-                                Text(name, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-                                if (desc.isNotBlank()) Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_github),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(end = 12.dp).size(24.dp)
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            name,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (desc.isNotBlank()) {
+                                            Text(
+                                                desc,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -683,11 +789,45 @@ fun GitHubScreen(
     }
 
     if (showSignIn) {
-        ModalBottomSheet(onDismissRequest = { showSignIn = false }) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.sign_in_title), style = MaterialTheme.typography.titleMedium)
-                    IconButton(onClick = { showSignIn = false }) { Text("✕") }
+        ModalBottomSheet(
+            onDismissRequest = { showSignIn = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (token.isNullOrBlank()) stringResource(R.string.sign_in_title)
+                        else stringResource(R.string.github_account),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    IconButton(onClick = { showSignIn = false }, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.close),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (token.isNullOrBlank()) stringResource(R.string.sign_in) else stringResource(R.string.signed_in),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(rateText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(stringResource(R.string.token_desc))
                 Text(stringResource(R.string.token_storage), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -697,7 +837,8 @@ fun GitHubScreen(
                     onValueChange = { tokenInput = it },
                     label = { Text(stringResource(R.string.token_hint)) },
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp)
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     if (!token.isNullOrBlank()) {
@@ -710,13 +851,16 @@ fun GitHubScreen(
                         }) { Text(stringResource(R.string.sign_out)) }
                     }
                     TextButton(onClick = { showSignIn = false }) { Text(stringResource(R.string.cancel)) }
-                    TextButton(onClick = {
-                        val newToken = tokenInput.takeIf { it.isNotBlank() }
-                        settingsRepo.githubToken = newToken
-                        token = newToken
-                        showSignIn = false
-                        refreshKey++
-                    }) { Text(stringResource(R.string.sign_in)) }
+                    Button(
+                        onClick = {
+                            val newToken = tokenInput.takeIf { it.isNotBlank() }
+                            settingsRepo.githubToken = newToken
+                            token = newToken
+                            showSignIn = false
+                            refreshKey++
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text(stringResource(R.string.sign_in)) }
                 }
             }
         }

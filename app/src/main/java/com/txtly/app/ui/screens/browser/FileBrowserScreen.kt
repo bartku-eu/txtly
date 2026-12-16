@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -71,13 +73,15 @@ import androidx.compose.ui.unit.sp
 import com.txtly.app.data.model.FileNode
 import com.txtly.app.data.model.RecentFile
 import com.txtly.app.data.repository.FavoritesRepository
+import com.txtly.app.ui.components.AppDialog
+import com.txtly.app.ui.components.AppDropdownMenu
+import com.txtly.app.ui.components.AppDropdownMenuItem
 import com.txtly.app.ui.components.FileTypeIcon
 import com.txtly.app.ui.components.SearchInputField
 import com.txtly.app.ui.components.SpeedDialAction
 import com.txtly.app.ui.components.SwipeableItem
 import com.txtly.app.data.repository.FileRepository
 import com.txtly.app.data.repository.SettingsRepository
-import com.txtly.app.ui.screens.settings.SettingsDialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -95,7 +99,6 @@ fun FileBrowserScreen(
     val settingsRepo = remember { SettingsRepository(context) }
     val favoritesRepo = remember { FavoritesRepository(context) }
     val scope = rememberCoroutineScope()
-    var showSettings by remember { mutableStateOf(false) }
     var isFavorite by remember { mutableStateOf(favoritesRepo.isFavorite(treeUri)) }
     var favVersion by remember { mutableStateOf(0) }
     val favoriteUris = remember(favVersion) { favoritesRepo.getAll().map { it.uri }.toSet() }
@@ -428,26 +431,33 @@ fun FileBrowserScreen(
         }, { renameTarget = null; nameInput = "" })
     }
     deleteTarget?.let { t ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.delete)) },
-            text = { Text("Delete ${t.name}?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        fileRepo.delete(Uri.parse(t.uri))
-                        deleteTarget = null
-                        reloadKey++
-                    }
-                }) { Text(stringResource(R.string.delete)) }
-            },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.cancel)) } }
+        AppDialog(
+            onDismiss = { deleteTarget = null },
+            title = stringResource(R.string.delete),
+            message = stringResource(R.string.delete_confirm_message, t.name),
+            iconRes = R.drawable.ic_delete,
+            iconBackground = MaterialTheme.colorScheme.errorContainer,
+            iconTint = MaterialTheme.colorScheme.error,
+            actions = {
+                TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.cancel)) }
+                Button(
+                    onClick = {
+                        scope.launch {
+                            fileRepo.delete(Uri.parse(t.uri))
+                            deleteTarget = null
+                            reloadKey++
+                        }
+                    },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) { Text(stringResource(R.string.delete)) }
+            }
         )
     }
 
-    if (showSettings) {
-        SettingsDialog(onDismiss = { showSettings = false }, settingsRepo = settingsRepo)
-    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -501,10 +511,23 @@ private fun FileRow(
                 ) {
                     Text("⋮", fontSize = 18.sp)
                 }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { menuExpanded = false; onRename() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menuExpanded = false; onDelete() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.move_to_folder)) }, onClick = { menuExpanded = false; onMove() })
+                AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    AppDropdownMenuItem(
+                        label = stringResource(R.string.rename),
+                        iconRes = R.drawable.ic_edit,
+                        onClick = { menuExpanded = false; onRename() }
+                    )
+                    AppDropdownMenuItem(
+                        label = stringResource(R.string.move_to_folder),
+                        iconRes = R.drawable.ic_folder,
+                        onClick = { menuExpanded = false; onMove() }
+                    )
+                    AppDropdownMenuItem(
+                        label = stringResource(R.string.delete),
+                        iconRes = R.drawable.ic_delete,
+                        destructive = true,
+                        onClick = { menuExpanded = false; onDelete() }
+                    )
                 }
             }
         }
@@ -563,12 +586,25 @@ private fun NameDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { OutlinedTextField(value = value, onValueChange = onValueChange, singleLine = true) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.ok)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    AppDialog(
+        onDismiss = onDismiss,
+        title = title,
+        iconRes = R.drawable.ic_edit,
+        content = {
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+            )
+        },
+        actions = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            Button(onClick = onConfirm, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+                Text(stringResource(R.string.ok))
+            }
+        }
     )
 }
 

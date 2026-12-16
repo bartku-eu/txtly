@@ -54,11 +54,11 @@
     <string name="search">Szukaj</string>
     <string name="menu">Menu</string>
     <string name="preview">Podgląd</string>
-    <string name="reader">Czytnik</string>
-    <string name="fix_diagrams">Popraw diagramy</string>
-    <string name="fix_diagrams_desc">Wyrównaj znaki ramek w blokach kodu</string>
-    <string name="render_math">Renderuj wzory matematyczne (LaTeX)</string>
-    <string name="render_math_desc">Wzory zapisane jako $...$ lub $$...$$</string>
+    <string name="reader">Podgląd Markdown</string>
+    <string name="fix_diagrams">Schematy w blokach kodu</string>
+    <string name="fix_diagrams_desc">Stała szerokość znaków i przewijanie w bok</string>
+    <string name="render_math">Wzory LaTeX</string>
+    <string name="render_math_desc">Rysowane offline; inline $...$ i blokowe $$...$$</string>
     <string name="sign_in">Zaloguj się</string>
     <string name="signed_in">Zalogowano</string>
     <string name="sign_in_title">Zaloguj się do GitHuba</string>
@@ -137,4 +137,10 @@
     <string name="github_copy_title">Plik z GitHuba</string>
     <string name="github_copy_message">Zmiany nie zostaną wysłane do repozytorium. Zostanie utworzona kopia na tym urządzeniu.</string>
     <string name="save_copy">Zapisz kopię…</string>
+    <string name="remove_recent_message">Plik na urządzeniu nie zostanie usunięty.</string>
+    <string name="delete_confirm_message">Usunąć „%1$s”? Tej operacji nie można cofnąć.</string>
+    <string name="reset_default">Domyślny</string>
+    <string name="github_account">Konto GitHub</string>
+    <string name="paste_from_clipboard">Wklej ze schowka</string>
+    <string name="clipboard_suggestion">Ze schowka: %1$s</string>
 </resources>

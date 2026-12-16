@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -104,8 +105,8 @@ import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.theme.AppearanceManager
 import com.txtly.app.ui.theme.CodeTextStyle
 import com.txtly.app.ui.theme.ThemeManager
-import com.txtly.app.ui.screens.settings.SettingsDialog
 import com.txtly.app.util.ExportUtils
+import com.txtly.app.ui.components.AppDialog
 import com.txtly.app.ui.components.FileTypeIcon
 import com.txtly.app.ui.components.SpeedDialAction
 import com.txtly.app.util.StorageAccess
@@ -155,7 +156,6 @@ fun EditorScreen(
     var replaceQuery by remember { mutableStateOf("") }
     var currentMatch by remember { mutableStateOf(0) }
     var previewMatchCount by remember { mutableStateOf(0) }
-    var showSettings by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
     var previewMode by remember(currentName) { mutableStateOf(extension == "md") }
     var titleOverflow by remember { mutableStateOf(false) }
@@ -416,15 +416,14 @@ fun EditorScreen(
 
     val hasUnsavedChanges = originalText != null && textFieldValue.text != originalText
 
-    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showSettings && !showQuickAppearance && !showFabMenu && !showUnsavedDialog && !showReadOnlyDialog && !showGithubCopyDialog) {
+    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showQuickAppearance && !showFabMenu && !showUnsavedDialog && !showReadOnlyDialog && !showGithubCopyDialog) {
         showUnsavedDialog = true
     }
 
-    BackHandler(enabled = drawerOpen || showFind || showSettings || showQuickAppearance || showFabMenu) {
+    BackHandler(enabled = drawerOpen || showFind || showQuickAppearance || showFabMenu) {
         when {
             drawerOpen -> drawerOpen = false
             showFind -> showFind = false
-            showSettings -> showSettings = false
             showQuickAppearance -> showQuickAppearance = false
             showFabMenu -> showFabMenu = false
         }
@@ -772,7 +771,8 @@ fun EditorScreen(
     if (showExportDialog) {
         ModalBottomSheet(
             onDismissRequest = { showExportDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
                 Text(
@@ -808,118 +808,241 @@ fun EditorScreen(
     }
 
     if (showUnsavedDialog) {
-        AlertDialog(
-            onDismissRequest = { showUnsavedDialog = false },
-            title = { Text(stringResource(R.string.unsaved_title)) },
-            text = { Text(stringResource(R.string.unsaved_message)) },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = {
-                        showUnsavedDialog = false
-                        saveAs(thenExit = true)
-                    }) { Text(stringResource(R.string.save_as)) }
-                    TextButton(onClick = {
-                        saveCurrent(thenExit = true)
-                    }) { Text(stringResource(R.string.save)) }
+        AppDialog(
+            onDismiss = { showUnsavedDialog = false },
+            title = stringResource(R.string.unsaved_title),
+            message = stringResource(R.string.unsaved_message),
+            iconRes = R.drawable.ic_save,
+            actions = {
+                TextButton(onClick = { showUnsavedDialog = false; onBack() }) {
+                    Text(stringResource(R.string.discard))
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showUnsavedDialog = false; onBack() }) { Text(stringResource(R.string.discard)) }
+                TextButton(onClick = {
+                    showUnsavedDialog = false
+                    saveAs(thenExit = true)
+                }) { Text(stringResource(R.string.save_as)) }
+                Button(
+                    onClick = { saveCurrent(thenExit = true) },
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text(stringResource(R.string.save)) }
             }
         )
     }
 
     if (showReadOnlyDialog) {
-        AlertDialog(
-            onDismissRequest = { showReadOnlyDialog = false; readOnlyThenExit = false },
-            title = { Text(stringResource(R.string.read_only_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        if (!hasAccess && StorageAccess.canRequestAccess()) R.string.read_only_message
-                        else R.string.read_only_message_provider
-                    )
-                )
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!hasAccess && StorageAccess.canRequestAccess()) {
-                        TextButton(onClick = {
-                            showReadOnlyDialog = false
-                            requestFileAccess()
-                        }) { Text(stringResource(R.string.allow_access)) }
-                    }
+        AppDialog(
+            onDismiss = { showReadOnlyDialog = false; readOnlyThenExit = false },
+            title = stringResource(R.string.read_only_title),
+            message = stringResource(
+                if (!hasAccess && StorageAccess.canRequestAccess()) R.string.read_only_message
+                else R.string.read_only_message_provider
+            ),
+            iconRes = R.drawable.ic_lock,
+            iconBackground = MaterialTheme.colorScheme.errorContainer,
+            iconTint = MaterialTheme.colorScheme.error,
+            actions = {
+                TextButton(onClick = { showReadOnlyDialog = false; readOnlyThenExit = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+                if (!hasAccess && StorageAccess.canRequestAccess()) {
                     TextButton(onClick = {
                         showReadOnlyDialog = false
-                        saveAs(thenExit = readOnlyThenExit)
-                    }) { Text(stringResource(R.string.save_as)) }
+                        requestFileAccess()
+                    }) { Text(stringResource(R.string.allow_access)) }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showReadOnlyDialog = false; readOnlyThenExit = false }) { Text(stringResource(R.string.cancel)) }
+                Button(
+                    onClick = {
+                        showReadOnlyDialog = false
+                        saveAs(thenExit = readOnlyThenExit)
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text(stringResource(R.string.save_as)) }
             }
         )
     }
 
     if (showGithubCopyDialog) {
-        AlertDialog(
-            onDismissRequest = { showGithubCopyDialog = false; githubCopyThenExit = false },
-            title = { Text(stringResource(R.string.github_copy_title)) },
-            text = { Text(stringResource(R.string.github_copy_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showGithubCopyDialog = false
-                    saveAs(thenExit = githubCopyThenExit)
-                }) { Text(stringResource(R.string.save_copy)) }
-            },
-            dismissButton = {
+        AppDialog(
+            onDismiss = { showGithubCopyDialog = false; githubCopyThenExit = false },
+            title = stringResource(R.string.github_copy_title),
+            message = stringResource(R.string.github_copy_message),
+            iconRes = R.drawable.ic_github,
+            actions = {
                 TextButton(onClick = { showGithubCopyDialog = false; githubCopyThenExit = false }) {
                     Text(stringResource(R.string.cancel))
                 }
+                Button(
+                    onClick = {
+                        showGithubCopyDialog = false
+                        saveAs(thenExit = githubCopyThenExit)
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text(stringResource(R.string.save_copy)) }
             }
         )
     }
 
     if (showQuickAppearance) {
-        AlertDialog(
-            onDismissRequest = { showQuickAppearance = false },
-            title = { Text(stringResource(R.string.appearance)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("auto" to "Auto", "light" to "Light", "dark" to "Dark").forEach { (mode, label) ->
-                            TextButton(onClick = {
-                                val m = if (mode == "auto") "system" else mode
-                                settingsRepo.themeMode = m
-                                ThemeManager.override.value = when (m) { "dark" -> true; "light" -> false; else -> null }
-                                AppearanceManager.themeMode.value = m
-                            }) { Text(label) }
+        ModalBottomSheet(
+            onDismissRequest = {
+                settingsRepo.fontSize = AppearanceManager.fontSize.value
+                showQuickAppearance = false
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    stringResource(R.string.appearance),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                )
+                Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(
+                        Triple("system", R.string.auto, R.drawable.ic_auto_mode),
+                        Triple("light", R.string.light, R.drawable.ic_light_mode),
+                        Triple("dark", R.string.dark, R.drawable.ic_dark_mode)
+                    ).forEach { (mode, labelRes, iconRes) ->
+                        val selected = AppearanceManager.themeMode.value == mode
+                        Surface(
+                            onClick = {
+                                settingsRepo.themeMode = mode
+                                ThemeManager.override.value = when (mode) {
+                                    "dark" -> true
+                                    "light" -> false
+                                    else -> null
+                                }
+                                AppearanceManager.themeMode.value = mode
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(22.dp))
+                                Text(stringResource(labelRes), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            }
                         }
                     }
-                    Text(stringResource(R.string.font_size_value_short, AppearanceManager.fontSize.value))
-                    Slider(
-                        value = AppearanceManager.fontSize.value.toFloat(),
-                        onValueChange = { AppearanceManager.fontSize.value = it.toInt() },
-                        valueRange = 12f..24f,
-                        steps = 5
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(stringResource(R.string.font_size), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "${AppearanceManager.fontSize.value} px",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            },
-            confirmButton = { TextButton(onClick = { showQuickAppearance = false }) { Text(stringResource(R.string.close)) } }
-        )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Surface(
+                        onClick = {
+                            val next = (AppearanceManager.fontSize.value - 1).coerceIn(12, 24)
+                            AppearanceManager.fontSize.value = next
+                            settingsRepo.fontSize = next
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                            Text("−", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        }
+                    }
+                    Slider(
+                        value = AppearanceManager.fontSize.value.toFloat(),
+                        onValueChange = {
+                            val v = it.toInt().coerceIn(12, 24)
+                            AppearanceManager.fontSize.value = v
+                        },
+                        onValueChangeFinished = {
+                            settingsRepo.fontSize = AppearanceManager.fontSize.value
+                        },
+                        valueRange = 12f..24f,
+                        steps = 5,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        onClick = {
+                            val next = (AppearanceManager.fontSize.value + 1).coerceIn(12, 24)
+                            AppearanceManager.fontSize.value = next
+                            settingsRepo.fontSize = next
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                            Text("+", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        }
+                    }
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            stringResource(R.string.example),
+                            fontSize = AppearanceManager.fontSize.value.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "Aa Bb Cc 123",
+                            fontSize = AppearanceManager.fontSize.value.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = {
+                        AppearanceManager.fontSize.value = 16
+                        settingsRepo.fontSize = 16
+                    }) { Text(stringResource(R.string.reset_default)) }
+                    Button(
+                        onClick = {
+                            settingsRepo.fontSize = AppearanceManager.fontSize.value
+                            showQuickAppearance = false
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text(stringResource(R.string.close)) }
+                }
+            }
+        }
     }
 
     if (showFullName) {
-        AlertDialog(
-            onDismissRequest = { showFullName = false },
-            title = { Text(currentName) },
-            confirmButton = { TextButton(onClick = { showFullName = false }) { Text(stringResource(R.string.close)) } }
+        AppDialog(
+            onDismiss = { showFullName = false },
+            title = currentName,
+            actions = {
+                Button(onClick = { showFullName = false }, shape = RoundedCornerShape(12.dp)) {
+                    Text(stringResource(R.string.close))
+                }
+            }
         )
     }
 
-    if (showSettings) {
-        SettingsDialog(onDismiss = { showSettings = false }, settingsRepo = settingsRepo)
-    }
 }
 
 @Composable

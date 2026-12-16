@@ -37,7 +37,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 
@@ -89,10 +88,11 @@ import com.txtly.app.data.repository.FavoritesRepository
 import com.txtly.app.data.repository.FileRepository
 import com.txtly.app.data.repository.RecentFilesRepository
 import com.txtly.app.data.repository.SettingsRepository
+import com.txtly.app.ui.components.AppDialog
+import com.txtly.app.ui.components.AppDialogActionRow
 import com.txtly.app.ui.components.FileTypeIcon
 import com.txtly.app.ui.components.SwipeableItem
 import com.txtly.app.ui.components.SpeedDialAction
-import com.txtly.app.ui.screens.settings.SettingsDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -111,9 +111,7 @@ fun HomeScreen(
     val fileRepo = remember { FileRepository(context) }
 
     var recents by remember { mutableStateOf(recentRepo.getAll()) }
-    var showSettings by remember { mutableStateOf(false) }
     var showFabMenu by remember { mutableStateOf(false) }
-    var showFavorites by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<RecentFile?>(null) }
     var favRefresh by remember { mutableStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
@@ -420,62 +418,43 @@ fun HomeScreen(
         }
     }
 
-    if (showSettings) {
-        SettingsDialog(onDismiss = { showSettings = false }, settingsRepo = settingsRepo)
-    }
-
-    if (showFavorites) {
-        AlertDialog(
-            onDismissRequest = { showFavorites = false },
-            title = { Text(stringResource(R.string.favorites)) },
-            text = {
-                val favs = favRepo.getAll()
-                if (favs.isEmpty()) {
-                    Text(stringResource(R.string.no_favorites))
-                } else {
-                    LazyColumn {
-                        items(favs, key = { it.uri }) { f ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    showFavorites = false
-                                    onOpenItem(f)
-                                }.padding(vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                FileTypeIcon(name = f.name, isDirectory = f.isDirectory, modifier = Modifier.padding(end = 8.dp))
-                                Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                IconButton(onClick = { favRepo.remove(f.uri) }) { Text("✕") }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showFavorites = false }) { Text(stringResource(R.string.close)) } }
-        )
-    }
-
     pendingDelete?.let { rf ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text(stringResource(R.string.remove_title, rf.name)) },
-            text = {
-                Column {
-                    TextButton(onClick = {
-                        recentRepo.remove(rf.uri)
-                        recents = recentRepo.getAll()
-                        pendingDelete = null
-                    }) { Text(stringResource(R.string.remove_from_recent_only)) }
-                    if (favRepo.isFavorite(rf.uri)) {
-                        TextButton(onClick = {
+        AppDialog(
+            onDismiss = { pendingDelete = null },
+            title = stringResource(R.string.remove_title, rf.name),
+            message = stringResource(R.string.remove_recent_message),
+            iconRes = R.drawable.ic_delete,
+            iconBackground = MaterialTheme.colorScheme.errorContainer,
+            iconTint = MaterialTheme.colorScheme.error,
+            content = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppDialogActionRow(
+                        label = stringResource(R.string.remove_from_recent_only),
+                        iconRes = R.drawable.ic_delete,
+                        onClick = {
                             recentRepo.remove(rf.uri)
-                            favRepo.remove(rf.uri)
                             recents = recentRepo.getAll()
                             pendingDelete = null
-                        }) { Text(stringResource(R.string.remove_from_recent_and_favorites)) }
+                        }
+                    )
+                    if (favRepo.isFavorite(rf.uri)) {
+                        AppDialogActionRow(
+                            label = stringResource(R.string.remove_from_recent_and_favorites),
+                            iconRes = R.drawable.ic_delete,
+                            destructive = true,
+                            onClick = {
+                                recentRepo.remove(rf.uri)
+                                favRepo.remove(rf.uri)
+                                recents = recentRepo.getAll()
+                                pendingDelete = null
+                            }
+                        )
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.close)) } }
+            actions = {
+                TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.cancel)) }
+            }
         )
     }
 }
