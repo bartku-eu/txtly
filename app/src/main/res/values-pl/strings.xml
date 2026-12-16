@@ -69,7 +69,6 @@
     <string name="cancel">Anuluj</string>
     <string name="github_url_hint">owner/repo lub pełny URL</string>
     <string name="github_recent">Ostatnie</string>
-    <string name="try_github_docs">Wypróbuj github/docs</string>
     <string name="up">W górę</string>
     <string name="error_network">Brak połączenia z siecią</string>
     <string name="error_repo_not_found">Nie znaleziono repozytorium (404). Sprawdź URL lub zaloguj się do prywatnych repo.</string>
@@ -186,4 +185,7 @@
     <string name="export_saved">Zapisano</string>
     <string name="export_save_failed">Nie udało się zapisać pliku</string>
     <string name="github_empty_repo">Repozytorium jest puste — nie ma jeszcze żadnych plików.</string>
+    <string name="github_recent_repos_title">Ostatnie repozytoria</string>
+    <string name="github_fav_repos_title">Ulubione repozytoria</string>
+    <string name="github_my_repos_title">Moje repozytoria</string>
 </resources>

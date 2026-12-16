@@ -69,7 +69,6 @@
     <string name="cancel">Cancel</string>
     <string name="github_url_hint">owner/repo or full URL</string>
     <string name="github_recent">Recent</string>
-    <string name="try_github_docs">Try github/docs</string>
     <string name="up">Up</string>
     <string name="error_network">No network connection</string>
     <string name="error_repo_not_found">Repository not found (404). Check the URL or sign in for private repos.</string>
@@ -186,4 +185,7 @@
     <string name="export_saved">Saved</string>
     <string name="export_save_failed">Could not save the file</string>
     <string name="github_empty_repo">This repository is empty — there are no files yet.</string>
+    <string name="github_recent_repos_title">Recent repositories</string>
+    <string name="github_fav_repos_title">Favorite repositories</string>
+    <string name="github_my_repos_title">My repositories</string>
 </resources>

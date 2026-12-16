@@ -91,6 +91,7 @@ import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.components.AppDialog
 import com.txtly.app.ui.components.AppDialogActionRow
 import com.txtly.app.ui.components.FileTypeIcon
+import com.txtly.app.ui.components.FilterPill
 import com.txtly.app.ui.components.SwipeableItem
 import com.txtly.app.ui.components.SpeedDialAction
 import kotlinx.coroutines.Dispatchers
@@ -257,37 +258,37 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                HomeFilterChip(
+                FilterPill(
                     label = stringResource(R.string.filter_all),
                     selected = selectedFilter == HomeFilter.All,
                     leadingIcon = R.drawable.ic_all,
                     onClick = { selectedFilter = HomeFilter.All }
                 )
-                HomeFilterChip(
+                FilterPill(
                     label = stringResource(R.string.favorites),
                     selected = selectedFilter == HomeFilter.Favorites,
                     leadingIcon = R.drawable.ic_star,
                     onClick = { selectedFilter = HomeFilter.Favorites }
                 )
-                HomeFilterChip(
+                FilterPill(
                     label = stringResource(R.string.filter_github),
                     selected = selectedFilter == HomeFilter.GitHub,
                     leadingIcon = R.drawable.ic_github,
                     onClick = { selectedFilter = HomeFilter.GitHub }
                 )
-                HomeFilterChip(
+                FilterPill(
                     label = stringResource(R.string.filter_markdown),
                     selected = selectedFilter == HomeFilter.Markdown,
                     leadingIcon = R.drawable.ic_markdown,
                     onClick = { selectedFilter = HomeFilter.Markdown }
                 )
-                HomeFilterChip(
+                FilterPill(
                     label = stringResource(R.string.filter_scripts),
                     selected = selectedFilter == HomeFilter.Scripts,
                     leadingIcon = R.drawable.ic_terminal,
                     onClick = { selectedFilter = HomeFilter.Scripts }
                 )
-                HomeFilterChip(
+                FilterPill(
                     label = stringResource(R.string.filter_folders),
                     selected = selectedFilter == HomeFilter.Folders,
                     leadingIcon = R.drawable.ic_folder,
@@ -470,7 +471,7 @@ private val homeScriptExtensions = setOf(
 private enum class HomeFilter { All, Favorites, GitHub, Markdown, Scripts, Folders }
 
 @Composable
-private fun HomeFilterChip(
+private fun FilterPill(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,

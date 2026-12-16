@@ -94,6 +94,7 @@ import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.components.AppDropdownMenu
 import com.txtly.app.ui.components.AppDropdownMenuItem
 import com.txtly.app.ui.components.FileTypeIcon
+import com.txtly.app.ui.components.FilterPill
 import com.txtly.app.ui.screens.editor.MarkdownPreview
 import com.txtly.app.ui.components.SearchInputField
 import com.txtly.app.ui.components.SwipeableItem
@@ -1282,12 +1283,6 @@ fun GitHubScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp)
                     ) { Text(stringResource(R.string.open)) }
-                    TextButton(
-                        onClick = { openRepo("github/docs") },
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) {
-                        Text(stringResource(R.string.try_github_docs), style = MaterialTheme.typography.bodySmall)
-                    }
                     if (downloadingRepo != null) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1302,65 +1297,40 @@ fun GitHubScreen(
                             )
                         }
                     }
+                    val sectionTitle = when (rootTab) {
+                        "favorites" -> stringResource(R.string.github_fav_repos_title)
+                        "mine" -> stringResource(R.string.github_my_repos_title)
+                        else -> stringResource(R.string.github_recent_repos_title)
+                    }
+                    Text(
+                        sectionTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Surface(
-                            onClick = { rootTab = "recent" },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (rootTab == "recent") MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                            contentColor = if (rootTab == "recent") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(
-                                1.dp,
-                                if (rootTab == "recent") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                            )
-                        ) {
-                            Text(
-                                stringResource(R.string.github_recent),
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                            )
-                        }
-                        Surface(
-                            onClick = { rootTab = "favorites" },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (rootTab == "favorites") MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                            contentColor = if (rootTab == "favorites") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(
-                                1.dp,
-                                if (rootTab == "favorites") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(painterResource(R.drawable.ic_star), contentDescription = null, modifier = Modifier.size(15.dp))
-                                Text(stringResource(R.string.favorites), style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
+                        FilterPill(
+                            label = stringResource(R.string.github_recent),
+                            selected = rootTab == "recent",
+                            leadingIcon = R.drawable.ic_history,
+                            onClick = { rootTab = "recent" }
+                        )
+                        FilterPill(
+                            label = stringResource(R.string.favorites),
+                            selected = rootTab == "favorites",
+                            leadingIcon = R.drawable.ic_star,
+                            onClick = { rootTab = "favorites" }
+                        )
                         if (!token.isNullOrBlank()) {
-                            Surface(
-                                onClick = { rootTab = "mine" },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (rootTab == "mine") MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                                contentColor = if (rootTab == "mine") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (rootTab == "mine") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(painterResource(R.drawable.ic_account), contentDescription = null, modifier = Modifier.size(15.dp))
-                                    Text(stringResource(R.string.my_repos), style = MaterialTheme.typography.labelLarge)
-                                }
-                            }
+                            FilterPill(
+                                label = stringResource(R.string.my_repos),
+                                selected = rootTab == "mine",
+                                leadingIcon = R.drawable.ic_account,
+                                onClick = { rootTab = "mine" }
+                            )
                         }
                     }
                     when (rootTab) {
