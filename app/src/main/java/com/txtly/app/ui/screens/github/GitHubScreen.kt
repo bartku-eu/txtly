@@ -191,6 +191,10 @@ fun GitHubScreen(
     var markdownOnly by remember { mutableStateOf(false) }
     var searchWholeRepo by remember { mutableStateOf(false) }
     var rootTab by remember { mutableStateOf("recent") }
+    var showRepoSearch by remember { mutableStateOf(false) }
+    var repoSearchQuery by remember { mutableStateOf("") }
+    var onlyMineRepos by remember { mutableStateOf(false) }
+    val repoSearchFocus = remember { FocusRequester() }
     var repoSearchResults by remember { mutableStateOf<List<com.txtly.app.data.github.GhRepo>>(emptyList()) }
     var repoSearchLoading by remember { mutableStateOf(false) }
     var repoSearchError by remember { mutableStateOf<String?>(null) }
@@ -751,9 +755,9 @@ fun GitHubScreen(
         }
     }
 
-    val rootQuery = input.trim().takeIf { GitHubApi.detectGithubLink(it) == null } ?: ""
-    LaunchedEffect(rootQuery, currentOwner, currentRepo) {
-        if (currentOwner.isNotBlank() || currentRepo.isNotBlank() || rootQuery.length < 2) {
+    val rootQuery = if (showRepoSearch && currentOwner.isBlank() && currentRepo.isBlank()) repoSearchQuery.trim() else ""
+    LaunchedEffect(rootQuery, currentOwner, currentRepo, onlyMineRepos, showRepoSearch, token) {
+        if (!showRepoSearch || currentOwner.isNotBlank() || currentRepo.isNotBlank() || rootQuery.length < 2) {
             repoSearchResults = emptyList()
             repoSearchLoading = false
             repoSearchError = null
@@ -763,8 +767,16 @@ fun GitHubScreen(
         repoSearchError = null
         delay(400)
         try {
+            var login = userLogin
+            if (onlyMineRepos && login.isNullOrBlank() && !token.isNullOrBlank()) {
+                login = withContext(Dispatchers.IO) {
+                    runCatching { GitHubApi.fetchUserLogin(token) }.getOrNull()
+                }
+                if (!login.isNullOrBlank()) userLogin = login
+            }
+            val apiQuery = if (onlyMineRepos && !login.isNullOrBlank()) "$rootQuery user:$login" else rootQuery
             repoSearchResults = withContext(Dispatchers.IO) {
-                GitHubApi.searchRepositories(settingsRepo.githubToken, rootQuery)
+                GitHubApi.searchRepositories(settingsRepo.githubToken, apiQuery)
             }
         } catch (e: Exception) {
             repoSearchError = e.message ?: "Error"
@@ -907,6 +919,20 @@ fun GitHubScreen(
                     actions = {
                         if (currentOwner.isBlank() || currentRepo.isBlank()) {
                             IconButton(onClick = {
+                                if (showRepoSearch) {
+                                    showRepoSearch = false
+                                    repoSearchQuery = ""
+                                } else {
+                                    showRepoSearch = true
+                                }
+                            }) {
+                                Icon(
+                                    painterResource(if (showRepoSearch) R.drawable.ic_close else R.drawable.ic_explore),
+                                    contentDescription = stringResource(if (showRepoSearch) R.string.close else R.string.search_repos_title),
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            IconButton(onClick = {
                                 tokenInput = ""
                                 showToken = false
                                 tokenValidationError = null
@@ -919,7 +945,26 @@ fun GitHubScreen(
                                 )
                             }
                         }
-                        if (currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
+                        if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
+                    SearchInputField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = stringResource(R.string.search_files_hint),
+                        focusRequester = searchFocus,
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 6.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)
+                    ) {
+                        FilterPill(
+                            label = stringResource(R.string.search_whole_repo),
+                            selected = searchWholeRepo,
+                            leadingIcon = R.drawable.ic_github,
+                            onClick = { searchWholeRepo = !searchWholeRepo }
+                        )
+                    }
+                }
+                if (currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
                             IconButton(onClick = {
                                 if (showSearch) closeSearch() else showSearch = true
                             }) {
@@ -1035,35 +1080,8 @@ fun GitHubScreen(
                         }
                     }
                 }
-                if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
-                    SearchInputField(
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
-                        placeholder = stringResource(R.string.search_files_hint),
-                        focusRequester = searchFocus,
-                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 6.dp)
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)
-                    ) {
-                        Surface(
-                            onClick = { searchWholeRepo = !searchWholeRepo },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (searchWholeRepo) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                            contentColor = if (searchWholeRepo) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(
-                                1.dp,
-                                if (searchWholeRepo) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                            )
-                        ) {
-                            Text(
-                                stringResource(R.string.search_whole_repo),
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             }
         }
     ) { padding ->
@@ -1282,6 +1300,24 @@ fun GitHubScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp)
                     ) { Text(stringResource(R.string.open)) }
+                    if (showRepoSearch) {
+                        SearchInputField(
+                            query = repoSearchQuery,
+                            onQueryChange = { repoSearchQuery = it },
+                            placeholder = stringResource(R.string.search_repos_hint),
+                            leadingIconRes = R.drawable.ic_explore,
+                            focusRequester = repoSearchFocus,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(Modifier.fillMaxWidth()) {
+                            FilterPill(
+                                label = stringResource(R.string.only_mine),
+                                selected = onlyMineRepos,
+                                leadingIcon = R.drawable.ic_account,
+                                onClick = { onlyMineRepos = !onlyMineRepos }
+                            )
+                        }
+                    }
                     if (downloadingRepo != null) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

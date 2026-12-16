@@ -188,4 +188,6 @@
     <string name="github_recent_repos_title">Recent repositories</string>
     <string name="github_fav_repos_title">Favorite repositories</string>
     <string name="github_my_repos_title">My repositories</string>
+    <string name="search_repos_hint">Search repositories…</string>
+    <string name="only_mine">Only mine</string>
 </resources>
