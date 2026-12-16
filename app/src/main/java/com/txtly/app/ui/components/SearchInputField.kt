@@ -47,6 +47,7 @@ fun SearchInputField(
     onFocusChanged: (Boolean) -> Unit = {},
     leadingIconRes: Int = R.drawable.ic_search,
     leadingIconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    leadingIconContentDescription: String? = null,
     onLeadingIconClick: (() -> Unit)? = null
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
@@ -71,7 +72,7 @@ fun SearchInputField(
                 IconButton(onClick = onLeadingIconClick, modifier = Modifier.size(28.dp)) {
                     Icon(
                         painterResource(leadingIconRes),
-                        contentDescription = stringResource(R.string.search_repos_title),
+                        contentDescription = leadingIconContentDescription ?: stringResource(R.string.search_repos_title),
                         tint = leadingIconTint,
                         modifier = Modifier.size(20.dp)
                     )

@@ -193,4 +193,8 @@
     <string name="search_repos_mine_hint">Search my repositories…</string>
     <string name="search_scope_all">Searching all of GitHub</string>
     <string name="search_scope_mine">Searching all my repositories</string>
+    <string name="search_files_folder_hint">Search this folder…</string>
+    <string name="search_files_whole_repo_hint">Search whole repo…</string>
+    <string name="search_scope_folder">Searching current folder</string>
+    <string name="search_scope_whole_repo">Searching whole repository</string>
 </resources>

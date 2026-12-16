@@ -834,7 +834,7 @@ fun GitHubScreen(
                     owner = currentOwner,
                     repo = currentRepo,
                     branch = br,
-                    prefix = if (searchWholeRepo) "" else currentPath,
+                    prefix = if (searchWholeRepo || currentPath.isBlank()) "" else currentPath,
                     query = searchQuery
                 )
             }
@@ -1011,23 +1011,35 @@ if ((currentOwner.isBlank() || currentRepo.isBlank()) && showRepoSearch) {
                     )
                 }
 if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
+                    val wholeRepoSearch = currentPath.isBlank() || searchWholeRepo
                     SearchInputField(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
-                        placeholder = stringResource(R.string.search_files_hint),
+                        placeholder = stringResource(
+                            if (wholeRepoSearch) R.string.search_files_whole_repo_hint
+                            else R.string.search_files_folder_hint
+                        ),
+                        leadingIconRes = if (wholeRepoSearch) R.drawable.ic_github else R.drawable.ic_folder_outline,
+                        leadingIconTint = if (wholeRepoSearch) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        leadingIconContentDescription = stringResource(
+                            if (wholeRepoSearch) R.string.search_scope_whole_repo else R.string.search_scope_folder
+                        ),
+                        onLeadingIconClick = if (currentPath.isBlank()) null else {
+                            {
+                                searchWholeRepo = !searchWholeRepo
+                                Toast.makeText(
+                                    context,
+                                    context.getString(
+                                        if (searchWholeRepo) R.string.search_scope_whole_repo else R.string.search_scope_folder
+                                    ),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
                         focusRequester = searchFocus,
-                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 6.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp)
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)
-                    ) {
-                        FilterPill(
-                            label = stringResource(R.string.search_whole_repo),
-                            selected = searchWholeRepo,
-                            leadingIcon = R.drawable.ic_github,
-                            onClick = { searchWholeRepo = !searchWholeRepo }
-                        )
-                    }
                 }
                 if (currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
                     val pathSegments = currentPath.trim('/').split('/').filter { it.isNotBlank() }
@@ -1213,7 +1225,8 @@ if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
                                     )
                                     Column(Modifier.weight(1f)) {
                                         Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        val relativePath = if (currentPath.isBlank()) f.path else f.path.removePrefix("${currentPath.trim('/')}/")
+                                        val basePrefix = if (searchWholeRepo || currentPath.isBlank()) "" else currentPath.trim('/')
+                                        val relativePath = if (basePrefix.isBlank()) f.path else f.path.removePrefix("$basePrefix/")
                                         if (relativePath.contains('/')) {
                                             Text(
                                                 relativePath,
