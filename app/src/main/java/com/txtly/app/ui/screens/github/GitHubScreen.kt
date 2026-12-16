@@ -960,49 +960,8 @@ fun GitHubScreen(
                                 )
                             }
                         }
-                        if ((currentOwner.isBlank() || currentRepo.isBlank()) && showRepoSearch) {
-                    SearchInputField(
-                        query = repoSearchQuery,
-                        onQueryChange = { repoSearchQuery = it },
-                        placeholder = stringResource(
-                            if (onlyMineRepos) R.string.search_repos_mine_hint else R.string.search_repos_hint
-                        ),
-                        leadingIconRes = R.drawable.ic_public,
-                        leadingIconTint = if (onlyMineRepos) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        onLeadingIconClick = {
-                            onlyMineRepos = !onlyMineRepos
-                            Toast.makeText(
-                                context,
-                                context.getString(
-                                    if (onlyMineRepos) R.string.search_scope_mine else R.string.search_scope_all
-                                ),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        focusRequester = repoSearchFocus,
-                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp)
-                    )
-                }
-                if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
-                    SearchInputField(
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
-                        placeholder = stringResource(R.string.search_files_hint),
-                        focusRequester = searchFocus,
-                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 6.dp)
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)
-                    ) {
-                        FilterPill(
-                            label = stringResource(R.string.search_whole_repo),
-                            selected = searchWholeRepo,
-                            leadingIcon = R.drawable.ic_github,
-                            onClick = { searchWholeRepo = !searchWholeRepo }
-                        )
-                    }
-                }
+                        
+                
                 if (currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
                             IconButton(onClick = {
                                 if (showSearch) closeSearch() else showSearch = true
@@ -1027,6 +986,49 @@ fun GitHubScreen(
                         }
                     }
                 )
+if ((currentOwner.isBlank() || currentRepo.isBlank()) && showRepoSearch) {
+                    SearchInputField(
+                        query = repoSearchQuery,
+                        onQueryChange = { repoSearchQuery = it },
+                        placeholder = stringResource(
+                            if (onlyMineRepos) R.string.search_repos_mine_hint else R.string.search_repos_hint
+                        ),
+                        leadingIconRes = R.drawable.ic_public,
+                        leadingIconTint = if (onlyMineRepos) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        onLeadingIconClick = {
+                            onlyMineRepos = !onlyMineRepos
+                            Toast.makeText(
+                                context,
+                                context.getString(
+                                    if (onlyMineRepos) R.string.search_scope_mine else R.string.search_scope_all
+                                ),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        focusRequester = repoSearchFocus,
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp)
+                    )
+                }
+if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
+                    SearchInputField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = stringResource(R.string.search_files_hint),
+                        focusRequester = searchFocus,
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 6.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)
+                    ) {
+                        FilterPill(
+                            label = stringResource(R.string.search_whole_repo),
+                            selected = searchWholeRepo,
+                            leadingIcon = R.drawable.ic_github,
+                            onClick = { searchWholeRepo = !searchWholeRepo }
+                        )
+                    }
+                }
                 if (currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
                     val pathSegments = currentPath.trim('/').split('/').filter { it.isNotBlank() }
                     Row(
