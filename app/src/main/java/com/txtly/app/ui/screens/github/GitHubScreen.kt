@@ -78,7 +78,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -213,7 +212,6 @@ fun GitHubScreen(
     var showRepoSearch by remember { mutableStateOf(false) }
     var showOpenSheet by remember { mutableStateOf(false) }
     var openSheetError by remember { mutableStateOf<String?>(null) }
-    val openRepoFocus = remember { FocusRequester() }
     var repoSearchQuery by remember { mutableStateOf("") }
     var onlyMineRepos by remember { mutableStateOf(false) }
     val repoSearchFocus = remember { FocusRequester() }
@@ -726,8 +724,6 @@ fun GitHubScreen(
         if (showOpenSheet) {
             openSheetError = null
             clipboardText = readClipboard()
-            delay(220)
-            runCatching { openRepoFocus.requestFocus() }
         }
     }
 
@@ -1944,7 +1940,7 @@ AnimatedVisibility(
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it; openSheetError = null },
-                    modifier = Modifier.fillMaxWidth().focusRequester(openRepoFocus),
+                    modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     placeholder = { Text(stringResource(R.string.github_url_hint)) },
