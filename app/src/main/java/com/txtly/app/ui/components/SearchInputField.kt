@@ -1,5 +1,7 @@
 package com.txtly.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -18,6 +20,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -51,6 +54,11 @@ fun SearchInputField(
     onLeadingIconClick: (() -> Unit)? = null
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    val animatedLeadingTint by animateColorAsState(
+        targetValue = leadingIconTint,
+        animationSpec = tween(120),
+        label = "searchLeadingTint"
+    )
     LaunchedEffect(Unit) {
         if (focusRequester != null) {
             runCatching { focusRequester.requestFocus() }
@@ -73,7 +81,7 @@ fun SearchInputField(
                     Icon(
                         painterResource(leadingIconRes),
                         contentDescription = leadingIconContentDescription ?: stringResource(R.string.search_repos_title),
-                        tint = leadingIconTint,
+                        tint = animatedLeadingTint,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -81,7 +89,7 @@ fun SearchInputField(
                 Icon(
                     painterResource(leadingIconRes),
                     contentDescription = null,
-                    tint = leadingIconTint,
+                    tint = animatedLeadingTint,
                     modifier = Modifier.size(20.dp)
                 )
             }

@@ -5,8 +5,11 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -255,7 +258,11 @@ fun FileBrowserScreen(
                         }
                     }
                 )
-                if (showSearch) {
+                AnimatedVisibility(
+                    visible = showSearch,
+                    enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(150)) + fadeIn(tween(150)),
+                    exit = shrinkVertically(animationSpec = tween(120)) + fadeOut(tween(120))
+                ) {
                     SearchInputField(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
@@ -282,7 +289,7 @@ fun FileBrowserScreen(
                         items(searchResults, key = { it.uri }) { node ->
                             SwipeableItem(
                                 onSwipeRight = { toggleFavorite(node) },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().animateItem()
                             ) {
                                 SearchResultCard(
                                     node = node,

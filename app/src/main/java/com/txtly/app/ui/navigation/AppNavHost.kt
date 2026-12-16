@@ -1,6 +1,8 @@
 package com.txtly.app.ui.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,7 +70,8 @@ fun AppNavHost(
         backStack.removeLastOrNull()
     }
 
-    when (val s = current) {
+    Crossfade(targetState = current, animationSpec = tween(160), label = "navigation") { s ->
+    when (s) {
         is Screen.Home -> HomeScreen(
             onOpenItem = { openItem(it) },
             onOpenGitHub = { backStack.add(Screen.GitHub()) },
@@ -111,5 +114,6 @@ fun AppNavHost(
             initialPath = s.path,
             openFileOnLoad = s.openFile
         )
+    }
     }
 }

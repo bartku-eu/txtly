@@ -18,9 +18,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -513,7 +519,11 @@ fun EditorScreen(
                 }
             }
         }
-        if (showFind) {
+        AnimatedVisibility(
+            visible = showFind,
+            enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(150)) + fadeIn(tween(150)),
+            exit = shrinkVertically(animationSpec = tween(120)) + fadeOut(tween(120))
+        ) {
             InlineSearchBar(
                 findQuery = findQuery,
                 onFindQueryChange = { findQuery = it; currentMatch = 0 },
@@ -556,12 +566,19 @@ fun EditorScreen(
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         visualTransformation = HighlightTransformation(extension, if (showFind) findQuery else "", currentMatch, if (showFind) matches else emptyList(), topInsetLines = 3)
                     )
-                    Surface(
+                    val barVisible = remember { MutableTransitionState(false).apply { targetState = true } }
+                    EditorAnimatedVisibility(
+                        visibleState = barVisible,
+                        enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.96f),
+                        exit = fadeOut(tween(100)) + scaleOut(tween(100)),
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .padding(horizontal = 12.dp)
                             .padding(top = 8.dp)
-                            .zIndex(2f),
+                            .zIndex(2f)
+                    ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(26.dp),
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
                         tonalElevation = 0.dp,
@@ -614,7 +631,12 @@ fun EditorScreen(
                             }
                         }
                     }
-                    if (showColorRow) {
+                    }
+                    EditorAnimatedVisibility(
+                        visible = showColorRow,
+                        enter = fadeIn(tween(120)) + scaleIn(tween(120), initialScale = 0.9f),
+                        exit = fadeOut(tween(100)) + scaleOut(tween(100))
+                    ) {
                         androidx.compose.material3.Surface(
                             modifier = Modifier.align(Alignment.TopEnd).wrapContentWidth().padding(top = 66.dp, end = 16.dp).zIndex(2f),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
@@ -632,7 +654,11 @@ fun EditorScreen(
                             }
                         }
                     }
-                    if (showSizeRow) {
+                    EditorAnimatedVisibility(
+                        visible = showSizeRow,
+                        enter = fadeIn(tween(120)) + scaleIn(tween(120), initialScale = 0.9f),
+                        exit = fadeOut(tween(100)) + scaleOut(tween(100))
+                    ) {
                         androidx.compose.material3.Surface(
                             modifier = Modifier.align(Alignment.TopEnd).width(220.dp).padding(top = 66.dp, end = 16.dp).zIndex(2f),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
@@ -1118,6 +1144,39 @@ fun EditorScreen(
         )
     }
 
+}
+
+
+@Composable
+private fun EditorAnimatedVisibility(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    enter: androidx.compose.animation.EnterTransition,
+    exit: androidx.compose.animation.ExitTransition,
+    content: @Composable () -> Unit
+) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = enter,
+        exit = exit
+    ) { content() }
+}
+
+@Composable
+private fun EditorAnimatedVisibility(
+    visibleState: MutableTransitionState<Boolean>,
+    modifier: Modifier = Modifier,
+    enter: androidx.compose.animation.EnterTransition,
+    exit: androidx.compose.animation.ExitTransition,
+    content: @Composable () -> Unit
+) {
+    androidx.compose.animation.AnimatedVisibility(
+        visibleState = visibleState,
+        modifier = modifier,
+        enter = enter,
+        exit = exit
+    ) { content() }
 }
 
 @Composable

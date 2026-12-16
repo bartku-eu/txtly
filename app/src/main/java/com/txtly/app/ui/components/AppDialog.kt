@@ -1,5 +1,12 @@
 package com.txtly.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,7 +49,13 @@ fun AppDialog(
     actions: @Composable () -> Unit = {},
     content: (@Composable () -> Unit)? = null
 ) {
+    val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
     BasicAlertDialog(onDismissRequest = onDismiss) {
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = fadeIn(tween(140)) + scaleIn(tween(140), initialScale = 0.94f),
+            exit = fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.96f)
+        ) {
         Surface(
             modifier = Modifier.widthIn(min = 280.dp, max = 360.dp),
             shape = RoundedCornerShape(24.dp),
@@ -94,6 +108,7 @@ fun AppDialog(
                     ) { actions() }
                 }
             }
+        }
         }
     }
 }

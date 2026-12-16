@@ -3,6 +3,19 @@ package com.txtly.app.ui.screens.github
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -61,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -986,7 +1000,11 @@ fun GitHubScreen(
                         }
                     }
                 )
-if ((currentOwner.isBlank() || currentRepo.isBlank()) && showRepoSearch) {
+AnimatedVisibility(
+                    visible = (currentOwner.isBlank() || currentRepo.isBlank()) && showRepoSearch,
+                    enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(150)) + fadeIn(tween(150)),
+                    exit = shrinkVertically(animationSpec = tween(120)) + fadeOut(tween(120))
+                ) {
                     SearchInputField(
                         query = repoSearchQuery,
                         onQueryChange = { repoSearchQuery = it },
@@ -1010,7 +1028,11 @@ if ((currentOwner.isBlank() || currentRepo.isBlank()) && showRepoSearch) {
                         modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp)
                     )
                 }
-if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
+AnimatedVisibility(
+                    visible = showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank(),
+                    enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(150)) + fadeIn(tween(150)),
+                    exit = shrinkVertically(animationSpec = tween(120)) + fadeOut(tween(120))
+                ) {
                     val wholeRepoSearch = searchWholeRepo
                     SearchInputField(
                         query = searchQuery,
@@ -1107,16 +1129,36 @@ if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        IconButton(
-                            onClick = { fetchContents(currentOwner, currentRepo, currentBranch, currentPath) },
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.ic_refresh),
-                                contentDescription = stringResource(R.string.refresh),
-                                modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        if (loading) {
+                            val rotation by rememberInfiniteTransition(label = "refreshSpin").animateFloat(
+                                initialValue = 0f,
+                                targetValue = 360f,
+                                animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
+                                label = "refreshRotation"
                             )
+                            IconButton(
+                                onClick = { fetchContents(currentOwner, currentRepo, currentBranch, currentPath) },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_refresh),
+                                    contentDescription = stringResource(R.string.refresh),
+                                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = rotation },
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            IconButton(
+                                onClick = { fetchContents(currentOwner, currentRepo, currentBranch, currentPath) },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_refresh),
+                                    contentDescription = stringResource(R.string.refresh),
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         IconButton(
                             onClick = { showSortSheet = true },
@@ -1145,7 +1187,11 @@ if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
             ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (offlineNotice && currentOwner.isNotBlank()) {
+            AnimatedVisibility(
+                visible = offlineNotice && currentOwner.isNotBlank(),
+                enter = expandVertically(animationSpec = tween(150)) + fadeIn(tween(150)),
+                exit = shrinkVertically(animationSpec = tween(120)) + fadeOut(tween(120))
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                     shape = RoundedCornerShape(14.dp),
@@ -1202,7 +1248,7 @@ if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
                             val isFav = remember(favVersion, entry.uri) { favoritesRepo.isFavorite(entry.uri) }
                             SwipeableItem(
                                 onSwipeRight = { toggleFavoriteEntry(entry) },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().animateItem()
                             ) {
                             Card(
                                 modifier = Modifier.fillMaxWidth().combinedClickable(
@@ -1235,7 +1281,11 @@ if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
                                             )
                                         }
                                     }
-                                    if (isFav) {
+                                    AnimatedVisibility(
+                                        visible = isFav,
+                                        enter = scaleIn(tween(140), initialScale = 0.7f) + fadeIn(tween(120)),
+                                        exit = scaleOut(tween(100)) + fadeOut(tween(100))
+                                    ) {
                                         Icon(
                                             painterResource(R.drawable.ic_star),
                                             contentDescription = stringResource(R.string.remove_from_favorites),
@@ -1621,7 +1671,7 @@ if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
                             val url = webUrl(currentOwner, currentRepo, currentBranch, f.path, f.type == "dir")
                             SwipeableItem(
                                 onSwipeRight = { toggleFavoriteEntry(entry) },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().animateItem()
                             ) {
                                 Card(
                                     modifier = Modifier.fillMaxWidth().combinedClickable(
@@ -1641,7 +1691,11 @@ if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
                                             modifier = Modifier.padding(end = 12.dp)
                                         )
                                         Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                        if (isFav) {
+                                        AnimatedVisibility(
+                                        visible = isFav,
+                                        enter = scaleIn(tween(140), initialScale = 0.7f) + fadeIn(tween(120)),
+                                        exit = scaleOut(tween(100)) + fadeOut(tween(100))
+                                    ) {
                                             Icon(
                                                 painterResource(R.drawable.ic_star),
                                                 contentDescription = stringResource(R.string.remove_from_favorites),

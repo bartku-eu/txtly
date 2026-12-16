@@ -6,8 +6,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -253,7 +258,11 @@ fun HomeScreen(
                         }
                     }
                 )
-                if (showSearch) {
+                AnimatedVisibility(
+                    visible = showSearch,
+                    enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(150)) + fadeIn(tween(150)),
+                    exit = shrinkVertically(animationSpec = tween(120)) + fadeOut(tween(120))
+                ) {
                     HomeSearchField(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
@@ -332,7 +341,7 @@ fun HomeScreen(
                         SwipeableItem(
                             onSwipeRight = { toggleFavorite(rf) },
                             onSwipeLeft = { pendingDelete = rf },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().animateItem()
                         ) {
                             Card(
                                 modifier = Modifier.fillMaxWidth().combinedClickable(
@@ -367,7 +376,11 @@ fun HomeScreen(
                                             modifier = Modifier.padding(end = 4.dp).size(16.dp)
                                         )
                                     }
-                                    if (favoriteUris.contains(rf.uri)) {
+                                    AnimatedVisibility(
+                                        visible = favoriteUris.contains(rf.uri),
+                                        enter = scaleIn(tween(140), initialScale = 0.7f) + fadeIn(tween(120)),
+                                        exit = scaleOut(tween(100)) + fadeOut(tween(100))
+                                    ) {
                                         Icon(
                                             painterResource(R.drawable.ic_star),
                                             contentDescription = stringResource(R.string.favorites),
