@@ -260,6 +260,7 @@ fun HomeScreen(
                 HomeFilterChip(
                     label = stringResource(R.string.filter_all),
                     selected = selectedFilter == HomeFilter.All,
+                    leadingIcon = R.drawable.ic_all,
                     onClick = { selectedFilter = HomeFilter.All }
                 )
                 HomeFilterChip(
@@ -277,16 +278,19 @@ fun HomeScreen(
                 HomeFilterChip(
                     label = stringResource(R.string.filter_markdown),
                     selected = selectedFilter == HomeFilter.Markdown,
+                    leadingIcon = R.drawable.ic_markdown,
                     onClick = { selectedFilter = HomeFilter.Markdown }
                 )
                 HomeFilterChip(
                     label = stringResource(R.string.filter_scripts),
                     selected = selectedFilter == HomeFilter.Scripts,
+                    leadingIcon = R.drawable.ic_terminal,
                     onClick = { selectedFilter = HomeFilter.Scripts }
                 )
                 HomeFilterChip(
                     label = stringResource(R.string.filter_folders),
                     selected = selectedFilter == HomeFilter.Folders,
+                    leadingIcon = R.drawable.ic_folder,
                     onClick = { selectedFilter = HomeFilter.Folders }
                 )
             }
