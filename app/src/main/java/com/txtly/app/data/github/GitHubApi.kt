@@ -19,7 +19,15 @@ data class GhResponse(
     val code: Int,
     val body: String,
     val remaining: String?,
-    val limit: String?
+    val limit: String?,
+    val reset: String? = null
+)
+
+data class GhRepo(
+    val owner: String,
+    val name: String,
+    val description: String?,
+    val stars: Int
 )
 
 object GitHubApi {
@@ -39,8 +47,9 @@ object GitHubApi {
         val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
         val remaining = conn.getHeaderField("X-RateLimit-Remaining")
         val limit = conn.getHeaderField("X-RateLimit-Limit")
+        val reset = conn.getHeaderField("X-RateLimit-Reset")
         conn.disconnect()
-        return GhResponse(code, body, remaining, limit)
+        return GhResponse(code, body, remaining, limit, reset)
     }
 
     /** Searches files and folders recursively inside [prefix] of a repository branch. */
@@ -73,7 +82,7 @@ object GitHubApi {
             if (relative.isBlank()) continue
             val name = relative.substringAfterLast('/')
             val isDir = type == "tree"
-            if (!isDir && !name.endsWith(".md", ignoreCase = true)) continue
+            if (!isDir && !isSupportedTextFile(name)) continue
             if (name.contains(q, ignoreCase = true) || relative.contains(q, ignoreCase = true)) {
                 result.add(
                     GhFile(
@@ -202,4 +211,166 @@ object GitHubApi {
     }
 
     fun extractBranch(input: String): String? = parseInternal(input)?.branch
+
+    private val supportedTextExtensions = setOf(
+        "md", "markdown", "txt", "log", "json", "xml", "html", "htm", "css", "scss", "less",
+        "js", "jsx", "ts", "tsx", "yaml", "yml", "toml", "ini", "cfg", "conf", "properties", "env",
+        "sh", "bash", "zsh", "ksh", "fish", "bat", "cmd", "ps1",
+        "py", "kt", "kts", "java", "c", "cpp", "cc", "h", "hpp", "cs", "php",
+        "rb", "go", "rs", "swift", "dart", "lua", "pl", "r", "sql", "csv", "vue", "svelte"
+    )
+
+    fun isSupportedTextFile(name: String): Boolean {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return ext.isNotEmpty() && ext in supportedTextExtensions
+    }
+
+    fun listBranches(token: String?, owner: String, repo: String): List<String> {
+        val r = request("/repos/$owner/$repo/branches?per_page=100", token)
+        if (r.code == 404) throw Exception("Repository not found")
+        if (r.code == 403) throw Exception("Rate limit exceeded")
+        if (r.code !in 200..299) throw Exception("HTTP ${r.code}")
+        val arr = JSONArray(r.body)
+        val result = mutableListOf<String>()
+        for (i in 0 until arr.length()) {
+            val name = arr.getJSONObject(i).optString("name")
+            if (name.isNotBlank()) result.add(name)
+        }
+        return result
+    }
+
+    fun searchRepositories(token: String?, query: String): List<GhRepo> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        val encoded = java.net.URLEncoder.encode(q, "UTF-8").replace("+", "%20")
+        val r = request("/search/repositories?q=$encoded&per_page=20", token)
+        if (r.code == 403 || r.code == 429) throw Exception("Rate limit exceeded")
+        if (r.code !in 200..299) throw Exception("HTTP ${r.code}")
+        val arr = JSONObject(r.body).optJSONArray("items") ?: return emptyList()
+        val result = mutableListOf<GhRepo>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val fullName = o.optString("full_name")
+            val parts = fullName.split("/", limit = 2)
+            if (parts.size != 2) continue
+            val desc = o.optString("description").takeIf { it != "null" && it.isNotBlank() }
+            result.add(GhRepo(parts[0], parts[1], desc, o.optInt("stargazers_count", 0)))
+        }
+        return result
+    }
+
+    fun fetchUserLogin(token: String?): String? {
+        if (token.isNullOrBlank()) return null
+        val r = request("/user", token)
+        if (r.code !in 200..299) return null
+        return JSONObject(r.body).optString("login").takeIf { it.isNotBlank() }
+    }
+
+    fun fetchFileContent(token: String?, owner: String, repo: String, branch: String?, path: String): String {
+        val ref = branch ?: ""
+        val suffix = if (ref.isBlank()) "" else "?ref=${java.net.URLEncoder.encode(ref, "UTF-8").replace("+", "%20")}"
+        val r = request("/repos/$owner/$repo/contents/$path$suffix", token)
+        if (r.code == 404) throw Exception("Not found")
+        if (r.code == 403) throw Exception("Rate limit exceeded")
+        if (r.code !in 200..299) throw Exception("HTTP ${r.code}")
+        val obj = JSONObject(r.body)
+        val content = obj.optString("content").replace("\n", "")
+        return String(java.util.Base64.getDecoder().decode(content), Charsets.UTF_8)
+    }
+
+    fun fetchReadme(token: String?, owner: String, repo: String, branch: String?): String? {
+        val names = listOf("README.md", "readme.md", "Readme.md", "README.MD")
+        for (name in names) {
+            try {
+                return fetchFileContent(token, owner, repo, branch, name)
+            } catch (_: Exception) {
+            }
+        }
+        return null
+    }
+
+    fun listingCacheFile(context: android.content.Context, owner: String, repo: String, branch: String?, path: String): java.io.File {
+        fun safe(segment: String): String {
+            val cleaned = segment.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            return if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") "_" else cleaned
+        }
+        val rel = path.trim('/').split('/').filter { it.isNotBlank() }.joinToString("/") { safe(it) }.ifBlank { "_root" }
+        return java.io.File(context.cacheDir, "github_listings/${safe(owner)}/${safe(repo)}/${safe(branch ?: "default")}/$rel.json")
+    }
+
+    fun writeListingCache(file: java.io.File, files: List<GhFile>) {
+        try {
+            val arr = JSONArray()
+            for (f in files) {
+                arr.put(JSONObject().apply {
+                    put("name", f.name)
+                    put("path", f.path)
+                    put("type", f.type)
+                    put("size", f.size)
+                })
+            }
+            file.parentFile?.mkdirs()
+            file.writeText(arr.toString())
+        } catch (_: Exception) {
+        }
+    }
+
+    fun readListingCache(file: java.io.File): List<GhFile>? {
+        return try {
+            if (!file.isFile) return null
+            val arr = JSONArray(file.readText())
+            val list = mutableListOf<GhFile>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                list.add(
+                    GhFile(
+                        name = o.optString("name"),
+                        path = o.optString("path"),
+                        type = o.optString("type"),
+                        downloadUrl = null,
+                        size = o.optLong("size", 0)
+                    )
+                )
+            }
+            list
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Downloads a repository zipball. Follows redirects and keeps auth only for api.github.com. */
+    fun downloadZip(token: String?, owner: String, repo: String, branch: String?, target: java.io.File) {
+        var url = java.net.URL("$BASE/repos/$owner/$repo/zipball" + if (branch.isNullOrBlank()) "" else "/${java.net.URLEncoder.encode(branch, "UTF-8").replace("+", "%20")}")
+        var redirects = 0
+        while (true) {
+            val conn = (url.openConnection() as HttpURLConnection)
+            conn.requestMethod = "GET"
+            conn.setRequestProperty("Accept", "application/vnd.github+json")
+            conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+            if (!token.isNullOrBlank() && url.host.endsWith("api.github.com")) {
+                conn.setRequestProperty("Authorization", "Bearer $token")
+            }
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 15000
+            conn.readTimeout = 60000
+            val code = conn.responseCode
+            if (code in 300..399) {
+                val location = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (location.isNullOrBlank() || redirects >= 5) throw Exception("Download failed")
+                url = java.net.URL(location)
+                redirects++
+                continue
+            }
+            if (code == 404) { conn.disconnect(); throw Exception("Not found") }
+            if (code == 403) { conn.disconnect(); throw Exception("Rate limit exceeded") }
+            if (code !in 200..299) { conn.disconnect(); throw Exception("HTTP $code") }
+            target.parentFile?.mkdirs()
+            conn.inputStream.use { input ->
+                target.outputStream().use { out -> input.copyTo(out) }
+            }
+            conn.disconnect()
+            return
+        }
+    }
 }

@@ -2,9 +2,13 @@ package com.txtly.app.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import com.txtly.app.TxtlyApplication
+import com.txtly.app.data.security.SecureTokenStore
 
 class SettingsRepository(context: Context = TxtlyApplication.instance) {
+    private val appContext = context.applicationContext
     private val prefs: SharedPreferences =
         context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
@@ -31,11 +35,8 @@ class SettingsRepository(context: Context = TxtlyApplication.instance) {
         set(value) { prefs.edit().putString("theme_mode", value).apply() }
 
     var githubToken: String?
-        get() = prefs.getString("github_token", null)
-        set(value) {
-            if (value == null) prefs.edit().remove("github_token").apply()
-            else prefs.edit().putString("github_token", value).apply()
-        }
+        get() = SecureTokenStore.getToken(appContext)
+        set(value) = SecureTokenStore.saveToken(appContext, value)
 
     var githubLastRepo: String?
         get() = prefs.getString("github_last_repo", null)
@@ -61,4 +62,32 @@ class SettingsRepository(context: Context = TxtlyApplication.instance) {
     var githubRecentRepos: List<String>
         get() = prefs.getStringSet("github_recent_repos", emptySet())?.toList() ?: emptyList()
         set(value) { prefs.edit().putStringSet("github_recent_repos", value.toSet()).apply() }
+
+    private val gson = Gson()
+
+    private fun githubFolderPrefsMap(): MutableMap<String, String> {
+        val json = prefs.getString("github_folder_prefs", null) ?: return mutableMapOf()
+        return try {
+            val type = object : TypeToken<MutableMap<String, String>>() {}.type
+            gson.fromJson<MutableMap<String, String>>(json, type) ?: mutableMapOf()
+        } catch (_: Exception) {
+            mutableMapOf()
+        }
+    }
+
+    private fun saveGithubFolderPrefsMap(map: Map<String, String>) {
+        prefs.edit().putString("github_folder_prefs", gson.toJson(map)).apply()
+    }
+
+    fun getGithubFolderSort(folderKey: String): String =
+        githubFolderPrefsMap()[folderKey]?.substringBefore("|")?.takeIf { it.isNotBlank() } ?: "name_asc"
+
+    fun isGithubFolderMarkdownOnly(folderKey: String): Boolean =
+        githubFolderPrefsMap()[folderKey]?.substringAfter("|", "false") == "true"
+
+    fun setGithubFolderPrefs(folderKey: String, sort: String, markdownOnly: Boolean) {
+        val map = githubFolderPrefsMap()
+        map[folderKey] = "$sort|$markdownOnly"
+        saveGithubFolderPrefsMap(map)
+    }
 }
