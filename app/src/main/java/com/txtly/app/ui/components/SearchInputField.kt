@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -44,7 +45,9 @@ fun SearchInputField(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     onFocusChanged: (Boolean) -> Unit = {},
-    leadingIconRes: Int = R.drawable.ic_search
+    leadingIconRes: Int = R.drawable.ic_search,
+    leadingIconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onLeadingIconClick: (() -> Unit)? = null
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) {
@@ -64,12 +67,23 @@ fun SearchInputField(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                painterResource(leadingIconRes),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
+            if (onLeadingIconClick != null) {
+                IconButton(onClick = onLeadingIconClick, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        painterResource(leadingIconRes),
+                        contentDescription = stringResource(R.string.search_repos_title),
+                        tint = leadingIconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            } else {
+                Icon(
+                    painterResource(leadingIconRes),
+                    contentDescription = null,
+                    tint = leadingIconTint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             Spacer(Modifier.width(8.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 BasicTextField(

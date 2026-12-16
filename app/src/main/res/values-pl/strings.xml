@@ -146,7 +146,7 @@
     <string name="token_saved_on_device">Token zapisany na tym urządzeniu</string>
     <string name="show_token">Pokaż token</string>
     <string name="hide_token">Ukryj token</string>
-    <string name="search_repos_title">Wyszukaj w GitHubie</string>
+    <string name="search_repos_title">Wyszukiwanie w GitHubie</string>
     <string name="sort_title">Sortuj i filtruj</string>
     <string name="sort_name_asc">Nazwa A–Z</string>
     <string name="sort_name_desc">Nazwa Z–A</string>
@@ -190,4 +190,7 @@
     <string name="github_my_repos_title">Moje repozytoria</string>
     <string name="search_repos_hint">Szukaj repozytoriów…</string>
     <string name="only_mine">Tylko moje</string>
+    <string name="search_repos_mine_hint">Szukaj tylko moich repozytoriów…</string>
+    <string name="search_scope_all">Szukam w całym GitHubie</string>
+    <string name="search_scope_mine">Szukam tylko w moich repozytoriach</string>
 </resources>

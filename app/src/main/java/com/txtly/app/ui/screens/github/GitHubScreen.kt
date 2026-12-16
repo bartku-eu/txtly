@@ -756,6 +756,7 @@ fun GitHubScreen(
     }
 
     val rootQuery = if (showRepoSearch && currentOwner.isBlank() && currentRepo.isBlank()) repoSearchQuery.trim() else ""
+    val repoSearchActive = showRepoSearch && currentOwner.isBlank() && currentRepo.isBlank() && rootQuery.length >= 2
     LaunchedEffect(rootQuery, currentOwner, currentRepo, onlyMineRepos, showRepoSearch, token) {
         if (!showRepoSearch || currentOwner.isNotBlank() || currentRepo.isNotBlank() || rootQuery.length < 2) {
             repoSearchResults = emptyList()
@@ -791,6 +792,11 @@ fun GitHubScreen(
             searchQuery = ""
             searchResults = emptyList()
             searchError = null
+        } else if (currentOwner.isBlank() && currentRepo.isBlank() && showRepoSearch) {
+            showRepoSearch = false
+            repoSearchQuery = ""
+            repoSearchResults = emptyList()
+            repoSearchError = null
         } else {
             handleBack()
         }
@@ -881,7 +887,7 @@ fun GitHubScreen(
             .groupBy { "${it.repoOwner}/${it.repoName}" }
             .mapValues { it.value.first().name }
     }
-    val normalizedRootQuery = rootQuery.lowercase()
+    val normalizedRootQuery = if (repoSearchActive) rootQuery.lowercase() else ""
     val filteredRecentRepos = remember(recentRepos, normalizedRootQuery) {
         if (normalizedRootQuery.isBlank()) recentRepos
         else recentRepos.filter { entry ->
@@ -911,7 +917,16 @@ fun GitHubScreen(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     navigationIcon = {
                         IconButton(onClick = {
-                            if (showSearch) closeSearch() else handleBack()
+                            if (showSearch) {
+                                closeSearch()
+                            } else if (currentOwner.isBlank() && currentRepo.isBlank() && showRepoSearch) {
+                                showRepoSearch = false
+                                repoSearchQuery = ""
+                                repoSearchResults = emptyList()
+                                repoSearchError = null
+                            } else {
+                                handleBack()
+                            }
                         }) {
                             Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
                         }
@@ -945,7 +960,31 @@ fun GitHubScreen(
                                 )
                             }
                         }
-                        if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
+                        if ((currentOwner.isBlank() || currentRepo.isBlank()) && showRepoSearch) {
+                    SearchInputField(
+                        query = repoSearchQuery,
+                        onQueryChange = { repoSearchQuery = it },
+                        placeholder = stringResource(
+                            if (onlyMineRepos) R.string.search_repos_mine_hint else R.string.search_repos_hint
+                        ),
+                        leadingIconRes = R.drawable.ic_public,
+                        leadingIconTint = if (onlyMineRepos) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        onLeadingIconClick = {
+                            onlyMineRepos = !onlyMineRepos
+                            Toast.makeText(
+                                context,
+                                context.getString(
+                                    if (onlyMineRepos) R.string.search_scope_mine else R.string.search_scope_all
+                                ),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        focusRequester = repoSearchFocus,
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp)
+                    )
+                }
+                if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
                     SearchInputField(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
@@ -1212,7 +1251,51 @@ fun GitHubScreen(
                 }
             } else {
             // root screen: compact address bar, clipboard hint, recent/favorite repos and repo search
-            if ((currentOwner.isBlank() || currentRepo.isBlank()) && !loading) {
+            if ((currentOwner.isBlank() || currentRepo.isBlank()) && repoSearchActive) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.search_repos_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (repoSearchLoading) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    } else if (repoSearchError != null) {
+                        Text(
+                            repoSearchError ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else if (repoSearchResults.isNotEmpty()) {
+                        repoSearchResults.forEach { repo ->
+                            val name = "${repo.owner}/${repo.name}"
+                            val isFav = favoriteRepos.any { "${it.repoOwner}/${it.repoName}" == name }
+                            GithubRepoCard(
+                                name = name,
+                                desc = repo.description,
+                                isFavorite = isFav,
+                                isPrivate = repo.isPrivate,
+                                lastFileName = recentFilesByRepo[name],
+                                stars = repo.stars,
+                                onClick = { openRepo(name) },
+                                onToggleFavorite = { toggleFavoriteRepo(repo.owner, repo.name) },
+                                onRemoveRecent = null,
+                                onDownloadZip = { downloadZipRepo(repo.owner, repo.name) }
+                            )
+                        }
+                    } else {
+                        Text(
+                            stringResource(R.string.no_results),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            } else if ((currentOwner.isBlank() || currentRepo.isBlank()) && !loading) {
                 Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1300,24 +1383,6 @@ fun GitHubScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp)
                     ) { Text(stringResource(R.string.open)) }
-                    if (showRepoSearch) {
-                        SearchInputField(
-                            query = repoSearchQuery,
-                            onQueryChange = { repoSearchQuery = it },
-                            placeholder = stringResource(R.string.search_repos_hint),
-                            leadingIconRes = R.drawable.ic_explore,
-                            focusRequester = repoSearchFocus,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(Modifier.fillMaxWidth()) {
-                            FilterPill(
-                                label = stringResource(R.string.only_mine),
-                                selected = onlyMineRepos,
-                                leadingIcon = R.drawable.ic_account,
-                                onClick = { onlyMineRepos = !onlyMineRepos }
-                            )
-                        }
-                    }
                     if (downloadingRepo != null) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1470,46 +1535,7 @@ fun GitHubScreen(
                             }
                         }
                     }
-                    if (normalizedRootQuery.length >= 2) {
-                        Text(
-                            stringResource(R.string.search_repos_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (repoSearchLoading) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        } else if (repoSearchError != null) {
-                            Text(
-                                repoSearchError ?: "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        } else if (repoSearchResults.isNotEmpty()) {
-                            repoSearchResults.forEach { repo ->
-                                val name = "${repo.owner}/${repo.name}"
-                                val isFav = favoriteRepos.any { "${it.repoOwner}/${it.repoName}" == name }
-                                GithubRepoCard(
-                                    name = name,
-                                    desc = repo.description,
-                                    isFavorite = isFav,
-                                    isPrivate = repo.isPrivate,
-                                    lastFileName = recentFilesByRepo[name],
-                                    stars = repo.stars,
-                                    onClick = { openRepo(name) },
-                                    onToggleFavorite = { toggleFavoriteRepo(repo.owner, repo.name) },
-                                    onRemoveRecent = null,
-                                    onDownloadZip = { downloadZipRepo(repo.owner, repo.name) }
-                                )
-                            }
-                        } else {
-                            Text(
-                                stringResource(R.string.no_results),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
+
                 }
             }
 
