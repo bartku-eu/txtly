@@ -197,4 +197,6 @@
     <string name="search_files_whole_repo_hint">Szukaj w całym repo…</string>
     <string name="search_scope_folder">Szukam w bieżącym folderze</string>
     <string name="search_scope_whole_repo">Szukam w całym repozytorium</string>
+    <string name="open_repo_title">Otwórz repozytorium</string>
+    <string name="open_repo">Otwórz repo</string>
 </resources>

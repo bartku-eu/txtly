@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -62,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -76,6 +78,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -208,6 +211,9 @@ fun GitHubScreen(
     var searchWholeRepo by remember { mutableStateOf(false) }
     var rootTab by remember { mutableStateOf("recent") }
     var showRepoSearch by remember { mutableStateOf(false) }
+    var showOpenSheet by remember { mutableStateOf(false) }
+    var openSheetError by remember { mutableStateOf<String?>(null) }
+    val openRepoFocus = remember { FocusRequester() }
     var repoSearchQuery by remember { mutableStateOf("") }
     var onlyMineRepos by remember { mutableStateOf(false) }
     val repoSearchFocus = remember { FocusRequester() }
@@ -657,6 +663,19 @@ fun GitHubScreen(
         fetchContents(owner, repo, branch, path ?: "")
     }
 
+    fun submitOpenRepo() {
+        val text = input.trim()
+        val parsed = GitHubApi.parseRepo(text)
+        if (parsed == null) {
+            openSheetError = context.getString(R.string.error_invalid_repo)
+            return
+        }
+        openSheetError = null
+        showOpenSheet = false
+        focusManager.clearFocus()
+        openRepo(text)
+    }
+
     fun handleBack() {
         when {
             loading -> Unit
@@ -701,6 +720,15 @@ fun GitHubScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(showOpenSheet) {
+        if (showOpenSheet) {
+            openSheetError = null
+            clipboardText = readClipboard()
+            delay(220)
+            runCatching { openRepoFocus.requestFocus() }
+        }
     }
 
     LaunchedEffect(initialOwner, initialRepo) {
@@ -962,7 +990,7 @@ fun GitHubScreen(
                                 }
                             }) {
                                 Icon(
-                                    painterResource(if (showRepoSearch) R.drawable.ic_close else R.drawable.ic_explore),
+                                    painterResource(if (showRepoSearch) R.drawable.ic_close else R.drawable.ic_repo_search),
                                     contentDescription = stringResource(if (showRepoSearch) R.string.close else R.string.search_repos_title),
                                     tint = MaterialTheme.colorScheme.onSurface
                                 )
@@ -1183,6 +1211,27 @@ AnimatedVisibility(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             }
+        },
+        floatingActionButton = {
+            AnimatedVisibility(
+                visible = currentOwner.isBlank() && currentRepo.isBlank() && !repoSearchActive,
+                enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.9f),
+                exit = fadeOut(tween(100)) + scaleOut(tween(100))
+            ) {
+                ExtendedFloatingActionButton(
+                    onClick = { showOpenSheet = true },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_add),
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    },
+                    text = { Text(stringResource(R.string.open_repo)) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            }
         }
     ) { padding ->
         Column(
@@ -1370,89 +1419,6 @@ AnimatedVisibility(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        placeholder = { Text(stringResource(R.string.github_url_hint)) },
-                        leadingIcon = {
-                            Icon(
-                                painterResource(R.drawable.ic_github),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        trailingIcon = {
-                            if (input.isNotEmpty()) {
-                                IconButton(onClick = { input = "" }) {
-                                    Icon(
-                                        painterResource(R.drawable.ic_close),
-                                        contentDescription = stringResource(R.string.clear_search),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            } else {
-                                IconButton(onClick = {
-                                    val clip = readClipboard()
-                                    val detected = GitHubApi.detectGithubLink(clip)
-                                    if (detected != null) {
-                                        input = detected
-                                        clipboardText = detected
-                                    } else {
-                                        Toast.makeText(
-                                            context,
-                                            context.getString(R.string.clipboard_no_github_link),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }) {
-                                    Icon(
-                                        painterResource(R.drawable.ic_paste),
-                                        contentDescription = stringResource(R.string.paste_from_clipboard),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    )
-                    val suggestion = GitHubApi.detectGithubLink(clipboardText.orEmpty())
-                    if (suggestion != null && suggestion != input) {
-                        val suggestionLabel = GitHubApi.parseRepo(suggestion)?.let { "${it.first}/${it.second}" } ?: suggestion
-                        Surface(
-                            onClick = { openRepo(suggestion) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.ic_paste),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    stringResource(R.string.clipboard_suggestion, suggestionLabel),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                    Button(
-                        onClick = { openRepo(input) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp)
-                    ) { Text(stringResource(R.string.open)) }
                     if (downloadingRepo != null) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1605,7 +1571,7 @@ AnimatedVisibility(
                             }
                         }
                     }
-
+                    Spacer(Modifier.height(96.dp))
                 }
             }
 
@@ -1930,6 +1896,147 @@ AnimatedVisibility(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    if (showOpenSheet) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                showOpenSheet = false
+                input = ""
+                openSheetError = null
+                focusManager.clearFocus()
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().imePadding().padding(horizontal = 24.dp).padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        stringResource(R.string.open_repo_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    IconButton(
+                        onClick = {
+                            showOpenSheet = false
+                            input = ""
+                            openSheetError = null
+                            focusManager.clearFocus()
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.close),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it; openSheetError = null },
+                    modifier = Modifier.fillMaxWidth().focusRequester(openRepoFocus),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    placeholder = { Text(stringResource(R.string.github_url_hint)) },
+                    leadingIcon = {
+                        Icon(
+                            painterResource(R.drawable.ic_github),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    trailingIcon = {
+                        if (input.isNotEmpty()) {
+                            IconButton(onClick = { input = "" }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_close),
+                                    contentDescription = stringResource(R.string.clear_search),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            IconButton(onClick = {
+                                val clip = readClipboard()
+                                val detected = GitHubApi.detectGithubLink(clip)
+                                if (detected != null) {
+                                    input = detected
+                                    clipboardText = detected
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.clipboard_no_github_link),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_paste),
+                                    contentDescription = stringResource(R.string.paste_from_clipboard),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                )
+                val suggestion = GitHubApi.detectGithubLink(clipboardText.orEmpty())
+                if (suggestion != null && suggestion != input) {
+                    val suggestionLabel = GitHubApi.parseRepo(suggestion)?.let { "${it.first}/${it.second}" } ?: suggestion
+                    Surface(
+                        onClick = {
+                            input = suggestion
+                            clipboardText = suggestion
+                            openSheetError = null
+                            submitOpenRepo()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_paste),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                stringResource(R.string.clipboard_suggestion, suggestionLabel),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                openSheetError?.let { errorMessage ->
+                    Text(
+                        errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                Button(
+                    onClick = { submitOpenRepo() },
+                    enabled = input.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
+                ) { Text(stringResource(R.string.open)) }
             }
         }
     }
