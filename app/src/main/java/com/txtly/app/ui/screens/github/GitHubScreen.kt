@@ -834,7 +834,7 @@ fun GitHubScreen(
                     owner = currentOwner,
                     repo = currentRepo,
                     branch = br,
-                    prefix = if (searchWholeRepo || currentPath.isBlank()) "" else currentPath,
+                    prefix = if (searchWholeRepo) "" else currentPath,
                     query = searchQuery
                 )
             }
@@ -1011,7 +1011,7 @@ if ((currentOwner.isBlank() || currentRepo.isBlank()) && showRepoSearch) {
                     )
                 }
 if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
-                    val wholeRepoSearch = currentPath.isBlank() || searchWholeRepo
+                    val wholeRepoSearch = searchWholeRepo
                     SearchInputField(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
@@ -1025,17 +1025,15 @@ if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
                         leadingIconContentDescription = stringResource(
                             if (wholeRepoSearch) R.string.search_scope_whole_repo else R.string.search_scope_folder
                         ),
-                        onLeadingIconClick = if (currentPath.isBlank()) null else {
-                            {
-                                searchWholeRepo = !searchWholeRepo
-                                Toast.makeText(
-                                    context,
-                                    context.getString(
-                                        if (searchWholeRepo) R.string.search_scope_whole_repo else R.string.search_scope_folder
-                                    ),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
+                        onLeadingIconClick = {
+                            searchWholeRepo = !searchWholeRepo
+                            Toast.makeText(
+                                context,
+                                context.getString(
+                                    if (searchWholeRepo) R.string.search_scope_whole_repo else R.string.search_scope_folder
+                                ),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         },
                         focusRequester = searchFocus,
                         modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp)
@@ -1225,7 +1223,7 @@ if (showSearch && currentOwner.isNotBlank() && currentRepo.isNotBlank()) {
                                     )
                                     Column(Modifier.weight(1f)) {
                                         Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        val basePrefix = if (searchWholeRepo || currentPath.isBlank()) "" else currentPath.trim('/')
+                                        val basePrefix = if (searchWholeRepo) "" else currentPath.trim('/')
                                         val relativePath = if (basePrefix.isBlank()) f.path else f.path.removePrefix("$basePrefix/")
                                         if (relativePath.contains('/')) {
                                             Text(
