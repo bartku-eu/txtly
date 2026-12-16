@@ -554,7 +554,7 @@ fun EditorScreen(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(bottom = 12.dp),
                         textStyle = CodeTextStyle.merge(TextStyle(color = MaterialTheme.colorScheme.onSurface)),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        visualTransformation = HighlightTransformation(extension, if (showFind) findQuery else "", currentMatch, if (showFind) matches else emptyList())
+                        visualTransformation = HighlightTransformation(extension, if (showFind) findQuery else "", currentMatch, if (showFind) matches else emptyList(), topInsetLines = 3)
                     )
                     Surface(
                         modifier = Modifier
