@@ -70,6 +70,8 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -102,7 +104,6 @@ import kotlinx.coroutines.withContext
 fun HomeScreen(
     onOpenItem: (RecentFile) -> Unit,
     onOpenGitHub: () -> Unit = {},
-    onOpenFavorites: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -116,7 +117,9 @@ fun HomeScreen(
     var pendingDelete by remember { mutableStateOf<RecentFile?>(null) }
     var favRefresh by remember { mutableStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
+    var showSearch by remember { mutableStateOf(false) }
     var searchFocused by remember { mutableStateOf(false) }
+    val searchFocus = remember { FocusRequester() }
     var selectedFilter by remember { mutableStateOf(HomeFilter.All) }
     var resolvedFolderNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val focusManager = LocalFocusManager.current
@@ -125,6 +128,7 @@ fun HomeScreen(
     fun exitSearch() {
         searchQuery = ""
         searchFocused = false
+        showSearch = false
         focusManager.clearFocus()
         keyboardController?.hide()
     }
@@ -140,7 +144,7 @@ fun HomeScreen(
         ).show()
     }
 
-    BackHandler(enabled = searchQuery.isNotEmpty() || searchFocused) {
+    BackHandler(enabled = showSearch || searchQuery.isNotEmpty() || searchFocused) {
         exitSearch()
     }
 
@@ -228,23 +232,36 @@ fun HomeScreen(
                     modifier = Modifier.statusBarsPadding(),
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, titleContentColor = MaterialTheme.colorScheme.onSurface),
                     actions = {
-                        IconButton(onClick = onOpenFavorites) {
-                            Icon(painterResource(R.drawable.ic_star), contentDescription = "Favorites")
-                        }
                         IconButton(onClick = onOpenGitHub) {
                             Icon(painterResource(R.drawable.ic_github), contentDescription = "GitHub", tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                        IconButton(onClick = {
+                            if (showSearch) {
+                                exitSearch()
+                            } else {
+                                showSearch = true
+                            }
+                        }) {
+                            Icon(
+                                painterResource(if (showSearch) R.drawable.ic_close else R.drawable.ic_search),
+                                contentDescription = stringResource(if (showSearch) R.string.close else R.string.find),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                         IconButton(onClick = onOpenSettings) {
                             Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings))
                         }
                     }
                 )
-                HomeSearchField(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    onFocusChanged = { searchFocused = it },
-                    modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp)
-                )
+                if (showSearch) {
+                    HomeSearchField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        onFocusChanged = { searchFocused = it },
+                        focusRequester = searchFocus,
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp)
+                    )
+                }
             }
         },
     ) { padding ->
@@ -505,9 +522,13 @@ private fun HomeSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     onFocusChanged: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        if (focusRequester != null) runCatching { focusRequester.requestFocus() }
+    }
     Box(
         modifier = modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surface),
         contentAlignment = Alignment.CenterStart
@@ -532,7 +553,10 @@ private fun HomeSearchField(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChanged(it.isFocused) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                        .onFocusChanged { onFocusChanged(it.isFocused) },
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (query.isEmpty()) {

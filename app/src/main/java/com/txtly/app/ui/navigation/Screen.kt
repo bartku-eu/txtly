@@ -23,6 +23,5 @@ sealed class Screen {
         val path: String? = null,
         val openFile: Boolean = false
     ) : Screen()
-    data object Favorites : Screen()
     data object Settings : Screen()
 }

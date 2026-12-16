@@ -11,7 +11,6 @@ import androidx.compose.runtime.setValue
 import com.txtly.app.data.model.RecentFile
 import com.txtly.app.ui.screens.browser.FileBrowserScreen
 import com.txtly.app.ui.screens.editor.EditorScreen
-import com.txtly.app.ui.screens.favorites.FavoritesScreen
 import com.txtly.app.ui.screens.github.GitHubScreen
 import com.txtly.app.ui.screens.settings.SettingsScreen
 import com.txtly.app.ui.screens.home.HomeScreen
@@ -73,15 +72,10 @@ fun AppNavHost(
         is Screen.Home -> HomeScreen(
             onOpenItem = { openItem(it) },
             onOpenGitHub = { backStack.add(Screen.GitHub()) },
-            onOpenFavorites = { backStack.add(Screen.Favorites) },
             onOpenSettings = { backStack.add(Screen.Settings) }
         )
         is Screen.Settings -> SettingsScreen(
             onBack = { if (backStack.size > 1) backStack.removeLastOrNull() }
-        )
-        is Screen.Favorites -> FavoritesScreen(
-            onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
-            onOpenItem = { openItem(it) }
         )
         is Screen.Browser -> FileBrowserScreen(
             treeUri = s.treeUri,
