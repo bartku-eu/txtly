@@ -143,4 +143,8 @@
     <string name="github_account">GitHub account</string>
     <string name="paste_from_clipboard">Paste from clipboard</string>
     <string name="clipboard_suggestion">From clipboard: %1$s</string>
+    <string name="clipboard_no_github_link">No GitHub link in clipboard</string>
+    <string name="token_saved_on_device">Token saved on this device</string>
+    <string name="show_token">Show token</string>
+    <string name="hide_token">Hide token</string>
 </resources>

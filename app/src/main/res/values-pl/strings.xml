@@ -143,4 +143,8 @@
     <string name="github_account">Konto GitHub</string>
     <string name="paste_from_clipboard">Wklej ze schowka</string>
     <string name="clipboard_suggestion">Ze schowka: %1$s</string>
+    <string name="clipboard_no_github_link">Brak linku GitHub w schowku</string>
+    <string name="token_saved_on_device">Token zapisany na tym urządzeniu</string>
+    <string name="show_token">Pokaż token</string>
+    <string name="hide_token">Ukryj token</string>
 </resources>

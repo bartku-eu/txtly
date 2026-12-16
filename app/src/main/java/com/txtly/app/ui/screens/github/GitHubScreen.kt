@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,9 +51,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
@@ -139,7 +147,8 @@ fun GitHubScreen(
     var currentOwner by remember { mutableStateOf("") }
     var currentRepo by remember { mutableStateOf("") }
     var showSignIn by remember { mutableStateOf(false) }
-    var tokenInput by remember { mutableStateOf(settingsRepo.githubToken ?: "") }
+    var tokenInput by remember { mutableStateOf("") }
+    var showToken by remember { mutableStateOf(false) }
     var recentRepos by remember { mutableStateOf(settingsRepo.githubRecentRepos) }
 
     fun toggleFavoriteEntry(entry: RecentFile) {
@@ -336,10 +345,24 @@ fun GitHubScreen(
         }
     }
 
+    fun readClipboard(): String =
+        runCatching { clipboardManager.getText()?.text?.trim() }.getOrNull().orEmpty()
+
     LaunchedEffect(currentOwner, currentRepo) {
         if (currentOwner.isBlank() || currentRepo.isBlank()) {
-            clipboardText = runCatching { clipboardManager.getText()?.text?.trim() }.getOrNull()
+            clipboardText = readClipboard()
         }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, currentOwner, currentRepo) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && (currentOwner.isBlank() || currentRepo.isBlank())) {
+                clipboardText = readClipboard()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(initialOwner, initialRepo) {
@@ -458,7 +481,11 @@ fun GitHubScreen(
                     },
                     actions = {
                         if (currentOwner.isBlank() || currentRepo.isBlank()) {
-                            IconButton(onClick = { showSignIn = true }) {
+                            IconButton(onClick = {
+                                tokenInput = ""
+                                showToken = false
+                                showSignIn = true
+                            }) {
                                 Icon(
                                     painterResource(R.drawable.ic_account),
                                     contentDescription = stringResource(R.string.github_account),
@@ -606,10 +633,17 @@ fun GitHubScreen(
                         },
                         trailingIcon = {
                             IconButton(onClick = {
-                                val clip = runCatching { clipboardManager.getText()?.text?.trim() }.getOrNull().orEmpty()
-                                if (clip.isNotEmpty()) {
-                                    input = clip
-                                    clipboardText = clip
+                                val clip = readClipboard()
+                                val detected = GitHubApi.detectGithubLink(clip)
+                                if (detected != null) {
+                                    input = detected
+                                    clipboardText = detected
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.clipboard_no_github_link),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 }
                             }) {
                                 Icon(
@@ -620,8 +654,9 @@ fun GitHubScreen(
                             }
                         }
                     )
-                    val suggestion = clipboardText?.trim().orEmpty()
-                    if (suggestion.isNotEmpty() && suggestion != input && GitHubApi.parseRepo(suggestion) != null) {
+                    val suggestion = GitHubApi.detectGithubLink(clipboardText.orEmpty())
+                    if (suggestion != null && suggestion != input) {
+                        val suggestionLabel = GitHubApi.parseRepo(suggestion)?.let { "${it.first}/${it.second}" } ?: suggestion
                         Surface(
                             onClick = {
                                 input = suggestion
@@ -644,7 +679,7 @@ fun GitHubScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    stringResource(R.string.clipboard_suggestion, suggestion.take(48)),
+                                    stringResource(R.string.clipboard_suggestion, suggestionLabel),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -789,6 +824,7 @@ fun GitHubScreen(
     }
 
     if (showSignIn) {
+        val loggedIn = !token.isNullOrBlank()
         ModalBottomSheet(
             onDismissRequest = { showSignIn = false },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -804,8 +840,8 @@ fun GitHubScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        if (token.isNullOrBlank()) stringResource(R.string.sign_in_title)
-                        else stringResource(R.string.github_account),
+                        if (loggedIn) stringResource(R.string.github_account)
+                        else stringResource(R.string.sign_in_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -823,44 +859,72 @@ fun GitHubScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        if (token.isNullOrBlank()) stringResource(R.string.sign_in) else stringResource(R.string.signed_in),
+                        if (loggedIn) stringResource(R.string.signed_in) else stringResource(R.string.sign_in),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(rateText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(stringResource(R.string.token_desc))
-                Text(stringResource(R.string.token_storage), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = { /* open browser */ }) { Text(stringResource(R.string.create_token)) }
-                OutlinedTextField(
-                    value = tokenInput,
-                    onValueChange = { tokenInput = it },
-                    label = { Text(stringResource(R.string.token_hint)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    if (!token.isNullOrBlank()) {
-                        TextButton(onClick = {
+                if (loggedIn) {
+                    Text(
+                        stringResource(R.string.token_saved_on_device),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = {
                             settingsRepo.githubToken = null
                             token = null
                             tokenInput = ""
-                            showSignIn = false
-                            refreshKey++
-                        }) { Text(stringResource(R.string.sign_out)) }
-                    }
-                    TextButton(onClick = { showSignIn = false }) { Text(stringResource(R.string.cancel)) }
-                    Button(
-                        onClick = {
-                            val newToken = tokenInput.takeIf { it.isNotBlank() }
-                            settingsRepo.githubToken = newToken
-                            token = newToken
-                            showSignIn = false
                             refreshKey++
                         },
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
-                    ) { Text(stringResource(R.string.sign_in)) }
+                    ) { Text(stringResource(R.string.sign_out)) }
+                } else {
+                    Text(stringResource(R.string.token_desc))
+                    Text(stringResource(R.string.token_storage), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { /* open browser */ }) { Text(stringResource(R.string.create_token)) }
+                    OutlinedTextField(
+                        value = tokenInput,
+                        onValueChange = { tokenInput = it },
+                        label = { Text(stringResource(R.string.token_hint)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            IconButton(onClick = { showToken = !showToken }) {
+                                Icon(
+                                    painterResource(if (showToken) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                                    contentDescription = stringResource(
+                                        if (showToken) R.string.hide_token else R.string.show_token
+                                    ),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { showSignIn = false }) { Text(stringResource(R.string.cancel)) }
+                        Button(
+                            onClick = {
+                                val newToken = tokenInput.trim()
+                                if (newToken.isNotEmpty()) {
+                                    settingsRepo.githubToken = newToken
+                                    token = newToken
+                                    tokenInput = ""
+                                    showToken = false
+                                    showSignIn = false
+                                    refreshKey++
+                                }
+                            },
+                            enabled = tokenInput.isNotBlank(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text(stringResource(R.string.sign_in)) }
+                    }
                 }
             }
         }
