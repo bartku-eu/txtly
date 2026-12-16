@@ -1214,16 +1214,15 @@ fun GitHubScreen(
                             )
                         },
                         trailingIcon = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (input.isNotEmpty()) {
-                                    IconButton(onClick = { input = "" }) {
-                                        Icon(
-                                            painterResource(R.drawable.ic_close),
-                                            contentDescription = stringResource(R.string.clear_search),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                            if (input.isNotEmpty()) {
+                                IconButton(onClick = { input = "" }) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_close),
+                                        contentDescription = stringResource(R.string.clear_search),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
+                            } else {
                                 IconButton(onClick = {
                                     val clip = readClipboard()
                                     val detected = GitHubApi.detectGithubLink(clip)
