@@ -541,7 +541,7 @@ fun EditorScreen(
             } else if (previewMode) {
                 MarkdownPreview(
                     text = textFieldValue.text,
-                    modifier = Modifier.fillMaxSize().padding(12.dp),
+                    modifier = Modifier.fillMaxSize(),
                     searchQuery = if (showFind) findQuery else "",
                     currentMatch = currentMatch,
                     onMatchCountChanged = { previewMatchCount = it }
