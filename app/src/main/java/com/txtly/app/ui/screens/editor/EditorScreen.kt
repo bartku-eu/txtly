@@ -551,7 +551,7 @@ fun EditorScreen(
                     BasicTextField(
                         value = textFieldValue,
                         onValueChange = { textFieldValue = it },
-                        modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 68.dp, bottom = 12.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(bottom = 12.dp),
                         textStyle = CodeTextStyle.merge(TextStyle(color = MaterialTheme.colorScheme.onSurface)),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         visualTransformation = HighlightTransformation(extension, if (showFind) findQuery else "", currentMatch, if (showFind) matches else emptyList())
