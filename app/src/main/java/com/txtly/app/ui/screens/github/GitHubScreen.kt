@@ -115,6 +115,7 @@ import com.txtly.app.ui.components.FilterPill
 import com.txtly.app.ui.screens.editor.MarkdownPreview
 import com.txtly.app.ui.components.SearchInputField
 import com.txtly.app.ui.components.SwipeableItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -248,6 +249,8 @@ fun GitHubScreen(
                         } ?: throw Exception("Cannot open output")
                     }
                     Toast.makeText(context, context.getString(R.string.zip_saved), Toast.LENGTH_SHORT).show()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: Exception) {
                     Toast.makeText(context, context.getString(R.string.zip_failed), Toast.LENGTH_SHORT).show()
                 } finally {
@@ -284,6 +287,8 @@ fun GitHubScreen(
                         } ?: throw Exception("Cannot open output")
                     }
                     Toast.makeText(context, context.getString(R.string.file_saved), Toast.LENGTH_SHORT).show()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: Exception) {
                     Toast.makeText(context, context.getString(R.string.copy_failed), Toast.LENGTH_SHORT).show()
                 }
@@ -361,6 +366,8 @@ fun GitHubScreen(
                     else GitHubApi.fetchFileContent(settingsRepo.githubToken, owner, repo, branch, file.path)
                 }
                 copyText(content)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 Toast.makeText(context, context.getString(R.string.copy_failed), Toast.LENGTH_SHORT).show()
             }
@@ -382,6 +389,9 @@ fun GitHubScreen(
                 downloadingRepo = null
                 pendingZipFile = file
                 zipSaveLauncher.launch("$repo.zip")
+            } catch (e: CancellationException) {
+                downloadingRepo = null
+                throw e
             } catch (_: Exception) {
                 downloadingRepo = null
                 Toast.makeText(context, context.getString(R.string.zip_failed), Toast.LENGTH_SHORT).show()
@@ -398,6 +408,8 @@ fun GitHubScreen(
                 branches = withContext(Dispatchers.IO) {
                     GitHubApi.listBranches(settingsRepo.githubToken, currentOwner, currentRepo)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 branchesError = e.message ?: "Error"
                 branches = emptyList()
@@ -421,6 +433,8 @@ fun GitHubScreen(
                 }
                 readmeText = text
                 if (text == null) readmeError = context.getString(R.string.no_results)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 readmeError = e.message ?: context.getString(R.string.copy_failed)
             }
@@ -618,6 +632,8 @@ fun GitHubScreen(
                         )
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val msg = e.message ?: e.toString()
                 error = when {
@@ -749,6 +765,8 @@ fun GitHubScreen(
             } else if (res.code == 401) {
                 error = context.getString(R.string.error_invalid_token)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
         }
     }
@@ -756,7 +774,13 @@ fun GitHubScreen(
     LaunchedEffect(showSignIn, token) {
         if (showSignIn && !token.isNullOrBlank()) {
             val check = withContext(Dispatchers.IO) {
-                runCatching { GitHubApi.validateToken(token.orEmpty()) }.getOrNull()
+                try {
+                    GitHubApi.validateToken(token.orEmpty())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
             }
             userLogin = check?.login
             tokenScopes = check?.scopes
@@ -774,6 +798,8 @@ fun GitHubScreen(
                 myRepos = withContext(Dispatchers.IO) {
                     GitHubApi.listMyRepos(token)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 myReposError = e.message ?: context.getString(R.string.copy_failed)
                 myRepos = emptyList()
@@ -812,7 +838,13 @@ fun GitHubScreen(
             var login = userLogin
             if (onlyMineRepos && login.isNullOrBlank() && !token.isNullOrBlank()) {
                 login = withContext(Dispatchers.IO) {
-                    runCatching { GitHubApi.fetchUserLogin(token) }.getOrNull()
+                    try {
+                        GitHubApi.fetchUserLogin(token)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
                 if (!login.isNullOrBlank()) userLogin = login
             }
@@ -820,6 +852,8 @@ fun GitHubScreen(
             repoSearchResults = withContext(Dispatchers.IO) {
                 GitHubApi.searchRepositories(settingsRepo.githubToken, apiQuery)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             repoSearchError = e.message ?: "Error"
             repoSearchResults = emptyList()
@@ -880,6 +914,8 @@ fun GitHubScreen(
                     query = searchQuery
                 )
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             searchError = e.message ?: "Error"
             searchResults = emptyList()
@@ -2187,7 +2223,13 @@ AnimatedVisibility(
                                     tokenValidationError = null
                                     scope.launch {
                                         val check = withContext(Dispatchers.IO) {
-                                            runCatching { GitHubApi.validateToken(newToken) }.getOrNull()
+                                            try {
+                                                GitHubApi.validateToken(newToken)
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (_: Exception) {
+                                                null
+                                            }
                                         }
                                         if (check == null || !check.valid) {
                                             tokenValidationError = context.getString(R.string.error_invalid_token)

@@ -117,6 +117,7 @@ import com.txtly.app.ui.components.AppDialog
 import com.txtly.app.ui.components.FileTypeIcon
 import com.txtly.app.ui.components.SpeedDialAction
 import com.txtly.app.util.StorageAccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -288,6 +289,8 @@ fun EditorScreen(
             } else if (!external || fileRepo.isPersistedUri(uri)) {
                 recentRepo.add(RecentFile(currentUri, currentName, false))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             error = if (e is SecurityException) context.getString(R.string.error_no_access) else e.message
             recentRepo.remove(githubMeta?.uri ?: currentUri)
@@ -311,7 +314,13 @@ fun EditorScreen(
         val t = sidebarTree
         val u = sidebarUri
         if (t != null && u != null) {
-            try { sidebarChildren = fileRepo.listChildren(u, t) } catch (e: Exception) { sidebarChildren = emptyList() }
+            try {
+                sidebarChildren = fileRepo.listChildren(u, t)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                sidebarChildren = emptyList()
+            }
         }
     }
     LaunchedEffect(pendingOpenFile) {
@@ -341,6 +350,8 @@ fun EditorScreen(
                     } ?: throw Exception("Cannot open output")
                 }
                 Toast.makeText(context, context.getString(R.string.export_saved), Toast.LENGTH_SHORT).show()
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 Toast.makeText(context, context.getString(R.string.export_save_failed), Toast.LENGTH_SHORT).show()
             }
@@ -365,7 +376,11 @@ fun EditorScreen(
                     pendingExportFile = file
                     pdfExportLauncher.launch(exportSuggestedName("pdf"))
                 }
-            } catch (e: Exception) { error = e.message }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message
+            }
         }
     }
     fun exportHtml(share: Boolean = false) {
@@ -378,7 +393,11 @@ fun EditorScreen(
                     pendingExportFile = file
                     htmlExportLauncher.launch(exportSuggestedName("html"))
                 }
-            } catch (e: Exception) { error = e.message }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message
+            }
         }
     }
 
@@ -410,6 +429,8 @@ fun EditorScreen(
                 originalText = textFieldValue.text
                 writable = true
                 true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 false
             }
@@ -446,6 +467,8 @@ fun EditorScreen(
                 originalText = textFieldValue.text
                 recentRepo.add(RecentFile(target.toString(), currentName, false))
                 true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 false
             }

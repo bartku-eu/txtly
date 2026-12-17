@@ -7,6 +7,7 @@ import android.provider.DocumentsContract
 import com.txtly.app.TxtlyApplication
 import com.txtly.app.data.model.FileNode
 import com.txtly.app.util.StorageAccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -86,6 +87,8 @@ class FileRepository(private val context: Context = TxtlyApplication.instance) {
             val dir = queue.removeFirst()
             val children = try {
                 listChildren(dir, treeUri)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 emptyList()
             }

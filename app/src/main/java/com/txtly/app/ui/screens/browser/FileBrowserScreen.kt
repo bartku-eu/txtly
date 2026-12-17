@@ -85,6 +85,7 @@ import com.txtly.app.ui.components.SpeedDialAction
 import com.txtly.app.ui.components.SwipeableItem
 import com.txtly.app.data.repository.FileRepository
 import com.txtly.app.data.repository.SettingsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -140,6 +141,8 @@ fun FileBrowserScreen(
         scope.launch {
             try {
                 children = fileRepo.listChildren(currentUri, tree)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 error = e.message
                 children = emptyList()
@@ -160,6 +163,8 @@ fun FileBrowserScreen(
         delay(250)
         searchResults = try {
             fileRepo.searchRecursive(tree, currentUri, searchQuery)
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             emptyList()
         }
