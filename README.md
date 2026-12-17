@@ -1,8 +1,16 @@
 # Txtly
 
-**Beta · Build 261217001**
+**RC · Build 261217002**
 
 A lightweight text and source code editor for Android, built with Kotlin and Jetpack Compose.
+
+> **Release Candidate (RC)** — all planned features are complete and Txtly is in final stabilization and testing before RTM. Please report issues through the repository issue tracker.
+
+## Usage
+- Open text files or folders from the Home screen, or open files from other apps with “Open with” / “Edit”.
+- Edit and save with the built-in editor, formatting bar, search/replace and Markdown preview.
+- Export Markdown documents to PDF or HTML.
+- Connect a GitHub Personal Access Token to browse public and private repositories.
 
 ## Features
 - Recent files and folders
@@ -41,10 +49,10 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 
 ## Versioning
 - Build ID format: `YYMMDDNNN`
-- Current build: `261217001`
-- Current phase: `Beta`
+- Current build: `261217002`
+- Current phase: `RC`
 - Build state: `build-state.json`
-- Android `versionName`: `Beta-261217001`
+- Android `versionName`: `RC-261217002`
 
 ## Documentation
 - [Release lifecycle](docs/Release.md)
