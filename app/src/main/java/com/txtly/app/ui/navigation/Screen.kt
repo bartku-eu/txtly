@@ -14,7 +14,9 @@ sealed class Screen {
         /** The incoming grant allows reading only. */
         val readOnly: Boolean = false,
         /** Canonical GitHub entry when the editor edits a cached GitHub file. */
-        val githubMeta: RecentFile? = null
+        val githubMeta: RecentFile? = null,
+        /** New unsaved document started from the launcher shortcut. */
+        val newDocument: Boolean = false
     ) : Screen()
     data class GitHub(
         val owner: String? = null,

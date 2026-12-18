@@ -199,4 +199,22 @@
     <string name="search_scope_whole_repo">Szukam w całym repozytorium</string>
     <string name="open_repo_title">Otwórz repozytorium</string>
     <string name="open_repo">Otwórz repo</string>
+
+    <!-- Skróty aplikacji i nowy dokument -->
+    <string name="shortcut_new_file_short">Nowy plik</string>
+    <string name="shortcut_new_file_long">Nowy dokument tekstowy</string>
+    <string name="shortcut_open_file_short">Otwórz plik</string>
+    <string name="shortcut_open_file_long">Otwórz plik tekstowy</string>
+    <string name="shortcut_open_folder_short">Otwórz folder</string>
+    <string name="shortcut_open_folder_long">Przeglądaj folder</string>
+    <string name="shortcut_disabled">Skrót niedostępny</string>
+    <string name="new_file_default_name">Nowy plik.txt</string>
+    <string name="extension_label">Rozszerzenie pliku</string>
+    <string name="extension_sheet_title">Rozszerzenie pliku</string>
+    <string name="extension_sheet_subtitle">Nowy plik · wybierz typ dokumentu</string>
+    <string name="extension_other">Inne…</string>
+    <string name="extension_desc_text">Tekst</string>
+    <string name="extension_desc_custom">własne</string>
+    <string name="custom_extension_title">Własne rozszerzenie</string>
+    <string name="custom_extension_hint">np. kt, toml, conf</string>
 </resources>

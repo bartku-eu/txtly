@@ -13,10 +13,11 @@ class HighlightTransformation(
     private val searchQuery: String = "",
     private val currentMatch: Int = -1,
     private val matches: List<IntRange> = emptyList(),
-    private val topInsetLines: Int = 0
+    private val topInsetLines: Int = 0,
+    private val darkTheme: Boolean = false
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
-        val base = SyntaxHighlighter.highlight(text.text, extension)
+        val base = SyntaxHighlighter.highlight(text.text, extension, darkTheme)
         val prefix = if (topInsetLines > 0) "\n".repeat(topInsetLines) else ""
         val prefixLen = prefix.length
         val originalLength = base.text.length

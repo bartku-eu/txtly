@@ -14,7 +14,31 @@ data class OpenRequest(
     val id: Long = System.nanoTime()
 )
 
+/** A launcher shortcut request. */
+data class ShortcutRequest(
+    val action: String,
+    /** Distinguishes repeated shortcut launches. */
+    val id: Long = System.nanoTime()
+)
+
+object ShortcutActions {
+    const val NEW_FILE = "com.txtly.app.action.NEW_FILE"
+    const val OPEN_FILE = "com.txtly.app.action.OPEN_FILE"
+    const val OPEN_FOLDER = "com.txtly.app.action.OPEN_FOLDER"
+}
+
 object IntentOpener {
+
+    /** Extracts a launcher shortcut request, if present. */
+    fun shortcutFrom(intent: Intent?): ShortcutRequest? {
+        val action = intent?.action ?: return null
+        return when (action) {
+            ShortcutActions.NEW_FILE,
+            ShortcutActions.OPEN_FILE,
+            ShortcutActions.OPEN_FOLDER -> ShortcutRequest(action)
+            else -> null
+        }
+    }
 
     /** Extracts an open request from an [Intent.ACTION_VIEW] intent, if present. */
     fun requestFrom(context: Context, intent: Intent?): OpenRequest? {

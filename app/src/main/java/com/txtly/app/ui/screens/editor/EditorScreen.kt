@@ -1,6 +1,8 @@
 package com.txtly.app.ui.screens.editor
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
@@ -89,13 +91,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -130,6 +136,7 @@ fun EditorScreen(
     folderUri: String? = null,
     external: Boolean = false,
     readOnly: Boolean = false,
+    newDocument: Boolean = false,
     githubMeta: RecentFile? = null,
     onBack: () -> Unit,
     onOpenFile: (String, String, String?) -> Unit = { _, _, _ -> }
@@ -141,12 +148,15 @@ fun EditorScreen(
     val favoritesRepo = remember { FavoritesRepository(context) }
     val settingsRepo = remember { SettingsRepository(context) }
     val scope = rememberCoroutineScope()
+    val defaultNewDocName = stringResource(R.string.new_file_default_name)
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     var currentUri by remember { mutableStateOf(fileUri) }
-    var currentName by remember { mutableStateOf(fileName) }
+    var currentName by remember { mutableStateOf(if (newDocument) defaultNewDocName else fileName) }
     var writable by remember { mutableStateOf(!readOnly) }
     var hasAccess by remember { mutableStateOf(StorageAccess.hasAccess(context)) }
     var exitAfterSaveAs by remember { mutableStateOf(false) }
+    var saveAsFromUntitled by remember { mutableStateOf(false) }
     var showReadOnlyDialog by remember { mutableStateOf(false) }
     var readOnlyThenExit by remember { mutableStateOf(false) }
     var githubSource by remember { mutableStateOf(githubMeta) }
@@ -155,7 +165,7 @@ fun EditorScreen(
     val extension = currentName.substringAfterLast('.', "").lowercase()
     val folderName = folderUri?.let { runCatching { fileRepo.displayName(Uri.parse(it)) }.getOrNull() } ?: "Folder"
     var textFieldValue by remember { mutableStateOf(TextFieldValue("")) }
-    var loading by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(!newDocument) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var showFind by remember { mutableStateOf(false) }
@@ -165,7 +175,7 @@ fun EditorScreen(
     var currentMatch by remember { mutableStateOf(0) }
     var previewMatchCount by remember { mutableStateOf(0) }
     var drawerOpen by remember { mutableStateOf(false) }
-    var previewMode by remember(currentName) { mutableStateOf(extension == "md") }
+    var previewMode by remember { mutableStateOf(!newDocument && extension == "md") }
     var titleOverflow by remember { mutableStateOf(false) }
     var showFullName by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -178,8 +188,14 @@ fun EditorScreen(
     var pendingOpenFile by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showSizeDialog by remember { mutableStateOf(false) }
     var showQuickAppearance by remember { mutableStateOf(false) }
-    var originalText by remember { mutableStateOf<String?>(null) }
+    var originalText by remember { mutableStateOf(if (newDocument) "" else null) }
     var showUnsavedDialog by remember { mutableStateOf(false) }
+    var showExtensionSheet by remember { mutableStateOf(false) }
+    var showCustomExtensionDialog by remember { mutableStateOf(false) }
+    var customExtensionInput by remember { mutableStateOf("") }
+    val initialUntitled = remember { newDocument && fileUri.isBlank() }
+    val isUntitled = newDocument && currentUri.isBlank()
+    val editorFocusRequester = remember { FocusRequester() }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     LaunchedEffect(drawerOpen) { if (drawerOpen) drawerState.open() else drawerState.close() }
@@ -188,6 +204,7 @@ fun EditorScreen(
     val uri = Uri.parse(currentUri)
 
     fun refreshWritable() {
+        if (currentUri.isBlank()) return
         scope.launch { writable = fileRepo.canWrite(uri) }
     }
 
@@ -217,7 +234,7 @@ fun EditorScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasAccess = StorageAccess.hasAccess(context)
-                refreshWritable()
+                if (currentUri.isNotBlank()) refreshWritable()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -277,6 +294,11 @@ fun EditorScreen(
 
     var loadToken by remember { mutableStateOf(0) }
     LaunchedEffect(loadToken) {
+        if (initialUntitled) {
+            loading = false
+            originalText = ""
+            return@LaunchedEffect
+        }
         loading = true
         try {
             val content = fileRepo.readText(uri)
@@ -297,6 +319,14 @@ fun EditorScreen(
         }
         loading = false
         refreshWritable()
+    }
+
+    LaunchedEffect(initialUntitled) {
+        if (initialUntitled) {
+            kotlinx.coroutines.delay(180)
+            runCatching { editorFocusRequester.requestFocus() }
+            keyboardController?.show()
+        }
     }
 
     LaunchedEffect(writable, hasAccess, external) {
@@ -410,11 +440,75 @@ fun EditorScreen(
         textFieldValue = TextFieldValue(newText)
     }
 
+    fun applyNewExtension(rawExtension: String) {
+        val clean = normalizeExtension(rawExtension) ?: return
+        val base = currentName.substringBeforeLast('.', currentName).ifBlank {
+            defaultNewDocName.substringBeforeLast('.', defaultNewDocName)
+        }
+        currentName = "$base.$clean"
+        showExtensionSheet = false
+    }
+
     fun notify(message: String) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
+    val saveAsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val target = if (result.resultCode == Activity.RESULT_OK) result.data?.data else null
+        val thenExit = exitAfterSaveAs
+        val fromUntitled = saveAsFromUntitled
+        exitAfterSaveAs = false
+        saveAsFromUntitled = false
+        if (target == null) {
+            if (thenExit) showUnsavedDialog = true
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            saving = true
+            val saved = try {
+                fileRepo.writeText(target, textFieldValue.text)
+                fileRepo.persistUriPermission(target, read = true, write = true)
+                currentUri = target.toString()
+                currentName = fileRepo.displayName(target) ?: currentName
+                githubSource = null
+                writable = true
+                originalText = textFieldValue.text
+                recentRepo.add(RecentFile(target.toString(), currentName, false))
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            saving = false
+            if (saved) {
+                notify(context.getString(if (fromUntitled) R.string.saved else R.string.saved_copy))
+                if (thenExit) onBack()
+            } else {
+                notify(context.getString(R.string.save_failed))
+            }
+        }
+    }
+
+    fun saveAs(thenExit: Boolean) {
+        exitAfterSaveAs = thenExit
+        saveAsFromUntitled = isUntitled
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mimeTypeForExtension(extension)
+            putExtra(Intent.EXTRA_TITLE, currentName)
+        }
+        saveAsLauncher.launch(intent)
+    }
+
     fun saveCurrent(thenExit: Boolean) {
+        if (isUntitled) {
+            if (thenExit) showUnsavedDialog = false
+            saveAs(thenExit)
+            return
+        }
         val meta = githubSource
         if (meta != null) {
             if (thenExit) showUnsavedDialog = false
@@ -446,50 +540,9 @@ fun EditorScreen(
         }
     }
 
-    val saveAsLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain")
-    ) { target ->
-        val thenExit = exitAfterSaveAs
-        exitAfterSaveAs = false
-        if (target == null) {
-            if (thenExit) showUnsavedDialog = true
-            return@rememberLauncherForActivityResult
-        }
-        scope.launch {
-            saving = true
-            val saved = try {
-                fileRepo.writeText(target, textFieldValue.text)
-                fileRepo.persistUriPermission(target, read = true, write = true)
-                currentUri = target.toString()
-                currentName = fileRepo.displayName(target) ?: currentName
-                githubSource = null
-                writable = true
-                originalText = textFieldValue.text
-                recentRepo.add(RecentFile(target.toString(), currentName, false))
-                true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                false
-            }
-            saving = false
-            if (saved) {
-                notify(context.getString(R.string.saved_copy))
-                if (thenExit) onBack()
-            } else {
-                notify(context.getString(R.string.save_failed))
-            }
-        }
-    }
-
-    fun saveAs(thenExit: Boolean) {
-        exitAfterSaveAs = thenExit
-        saveAsLauncher.launch(currentName)
-    }
-
     val hasUnsavedChanges = originalText != null && textFieldValue.text != originalText
 
-    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showQuickAppearance && !showFabMenu && !showUnsavedDialog && !showReadOnlyDialog && !showGithubCopyDialog) {
+    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showQuickAppearance && !showFabMenu && !showUnsavedDialog && !showReadOnlyDialog && !showGithubCopyDialog && !showExtensionSheet && !showCustomExtensionDialog) {
         showUnsavedDialog = true
     }
 
@@ -501,6 +554,8 @@ fun EditorScreen(
             showFabMenu -> showFabMenu = false
         }
     }
+
+    val useDarkSyntax = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -514,7 +569,45 @@ fun EditorScreen(
             IconButton(onClick = { if (hasUnsavedChanges) showUnsavedDialog = true else onBack() }) {
                 Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp))
             }
-            Text(currentName, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = 20.sp, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+            if (isUntitled) {
+                Row(
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val baseName = currentName.substringBeforeLast('.', currentName).ifBlank { defaultNewDocName }
+                    Text(
+                        baseName,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 20.sp,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        onClick = { showExtensionSheet = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(".${extension.ifBlank { "txt" }}", fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Icon(
+                                painterResource(R.drawable.ic_chevron_down),
+                                contentDescription = stringResource(R.string.extension_label),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(currentName, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 20.sp, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+            }
             if (githubSource != null) {
                 Icon(
                     painterResource(R.drawable.ic_github),
@@ -584,10 +677,10 @@ fun EditorScreen(
                     BasicTextField(
                         value = textFieldValue,
                         onValueChange = { textFieldValue = it },
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(bottom = 12.dp).focusRequester(editorFocusRequester),
                         textStyle = CodeTextStyle.merge(TextStyle(color = MaterialTheme.colorScheme.onSurface)),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        visualTransformation = HighlightTransformation(extension, if (showFind) findQuery else "", currentMatch, if (showFind) matches else emptyList(), topInsetLines = 3)
+                        visualTransformation = HighlightTransformation(extension, if (showFind) findQuery else "", currentMatch, if (showFind) matches else emptyList(), topInsetLines = 3, darkTheme = useDarkSyntax)
                     )
                     val barVisible = remember { MutableTransitionState(false).apply { targetState = true } }
                     EditorAnimatedVisibility(
@@ -845,17 +938,19 @@ fun EditorScreen(
                             showFabMenu = false
                         }
                     )
-                    val favEntry = githubSource?.copy(name = currentName)
-                        ?: RecentFile(currentUri, currentName, false)
-                    val isFav = favoritesRepo.isFavorite(favEntry.uri)
-                    SpeedDialAction(
-                        label = if (isFav) stringResource(R.string.remove_from_favorites) else stringResource(R.string.add_to_favorites),
-                        iconRes = R.drawable.ic_star,
-                        onClick = {
-                            if (isFav) favoritesRepo.remove(favEntry.uri) else favoritesRepo.add(favEntry)
-                            showFabMenu = false
-                        }
-                    )
+                    if (!isUntitled) {
+                        val favEntry = githubSource?.copy(name = currentName)
+                            ?: RecentFile(currentUri, currentName, false)
+                        val isFav = favoritesRepo.isFavorite(favEntry.uri)
+                        SpeedDialAction(
+                            label = if (isFav) stringResource(R.string.remove_from_favorites) else stringResource(R.string.add_to_favorites),
+                            iconRes = R.drawable.ic_star,
+                            onClick = {
+                                if (isFav) favoritesRepo.remove(favEntry.uri) else favoritesRepo.add(favEntry)
+                                showFabMenu = false
+                            }
+                        )
+                    }
                 }
             }
             androidx.compose.material3.FloatingActionButton(
@@ -941,10 +1036,12 @@ fun EditorScreen(
                 TextButton(onClick = { showUnsavedDialog = false; onBack() }) {
                     Text(stringResource(R.string.discard))
                 }
-                TextButton(onClick = {
-                    showUnsavedDialog = false
-                    saveAs(thenExit = true)
-                }) { Text(stringResource(R.string.save_as)) }
+                if (!isUntitled) {
+                    TextButton(onClick = {
+                        showUnsavedDialog = false
+                        saveAs(thenExit = true)
+                    }) { Text(stringResource(R.string.save_as)) }
+                }
                 Button(
                     onClick = { saveCurrent(thenExit = true) },
                     shape = RoundedCornerShape(12.dp)
@@ -1155,6 +1252,61 @@ fun EditorScreen(
         }
     }
 
+    if (showExtensionSheet && isUntitled) {
+        ExtensionPickerSheet(
+            currentExtension = extension,
+            onSelect = { applyNewExtension(it) },
+            onOther = {
+                showExtensionSheet = false
+                customExtensionInput = ""
+                showCustomExtensionDialog = true
+            },
+            onDismiss = { showExtensionSheet = false }
+        )
+    }
+
+    if (showCustomExtensionDialog) {
+        val normalized = normalizeExtension(customExtensionInput)
+        AppDialog(
+            onDismiss = {
+                showCustomExtensionDialog = false
+                customExtensionInput = ""
+            },
+            title = stringResource(R.string.custom_extension_title),
+            iconRes = R.drawable.ic_edit,
+            content = {
+                OutlinedTextField(
+                    value = customExtensionInput,
+                    onValueChange = { value ->
+                        customExtensionInput = value.filter { ch ->
+                            (ch.isLetterOrDigit() && ch.code < 128) || ch in "_-+"
+                        }.take(12)
+                    },
+                    label = { Text(stringResource(R.string.custom_extension_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+            },
+            actions = {
+                TextButton(onClick = {
+                    showCustomExtensionDialog = false
+                    customExtensionInput = ""
+                }) { Text(stringResource(R.string.cancel)) }
+                Button(
+                    onClick = {
+                        val ext = normalizeExtension(customExtensionInput) ?: return@Button
+                        applyNewExtension(ext)
+                        customExtensionInput = ""
+                        showCustomExtensionDialog = false
+                    },
+                    enabled = normalized != null,
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text(stringResource(R.string.ok)) }
+            }
+        )
+    }
+
     if (showFullName) {
         AppDialog(
             onDismiss = { showFullName = false },
@@ -1167,6 +1319,136 @@ fun EditorScreen(
         )
     }
 
+}
+
+private data class ExtensionTileItem(
+    val key: String,
+    val label: String,
+    val description: String,
+    val custom: Boolean = false
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExtensionPickerSheet(
+    currentExtension: String,
+    onSelect: (String) -> Unit,
+    onOther: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val textDesc = stringResource(R.string.extension_desc_text)
+    val customDesc = stringResource(R.string.extension_desc_custom)
+    val otherLabel = stringResource(R.string.extension_other)
+    val common = listOf(
+        "txt" to textDesc,
+        "md" to "Markdown",
+        "json" to "JSON",
+        "xml" to "XML",
+        "html" to "HTML",
+        "css" to "CSS",
+        "js" to "JavaScript",
+        "py" to "Python",
+        "sh" to "Shell",
+        "yaml" to "YAML",
+        "sql" to "SQL"
+    )
+    val commonKeys = common.map { it.first }.toSet()
+    val items = common.map { (ext, desc) -> ExtensionTileItem(ext, ".$ext", desc) } +
+        ExtensionTileItem("__other__", otherLabel, customDesc, custom = true)
+    val isCustomSelected = currentExtension !in commonKeys
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                stringResource(R.string.extension_sheet_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                stringResource(R.string.extension_sheet_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            items.chunked(3).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rowItems.forEach { item ->
+                        val selected = if (item.custom) isCustomSelected else currentExtension == item.key
+                        Surface(
+                            onClick = {
+                                if (item.custom) onOther() else onSelect(item.key)
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    item.label,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = if (item.custom) 14.sp else 16.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    item.description,
+                                    fontSize = 11.sp,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+private fun normalizeExtension(raw: String): String? {
+    val clean = raw.trim().trimStart('.').lowercase()
+    return clean.takeIf { it.matches(Regex("[a-z0-9][a-z0-9_+-]{0,11}")) }
+}
+
+private fun mimeTypeForExtension(ext: String): String = when (ext.lowercase()) {
+    "html", "htm" -> "text/html"
+    "css", "scss", "less" -> "text/css"
+    "js", "jsx", "mjs", "cjs" -> "application/javascript"
+    "json" -> "application/json"
+    "xml" -> "application/xml"
+    "md", "markdown" -> "text/markdown"
+    "yaml", "yml" -> "application/yaml"
+    "toml" -> "application/toml"
+    "csv" -> "text/csv"
+    "sql" -> "application/sql"
+    "sh", "bash", "zsh" -> "application/x-sh"
+    "py" -> "text/x-python"
+    "svg" -> "image/svg+xml"
+    else -> "text/plain"
 }
 
 

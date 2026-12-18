@@ -1,6 +1,8 @@
 package com.txtly.app.ui.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -10,19 +12,31 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import com.txtly.app.data.model.RecentFile
+import com.txtly.app.data.repository.FileRepository
+import com.txtly.app.data.repository.RecentFilesRepository
+import com.txtly.app.data.repository.SettingsRepository
 import com.txtly.app.ui.screens.browser.FileBrowserScreen
 import com.txtly.app.ui.screens.editor.EditorScreen
 import com.txtly.app.ui.screens.github.GitHubScreen
 import com.txtly.app.ui.screens.settings.SettingsScreen
 import com.txtly.app.ui.screens.home.HomeScreen
 import com.txtly.app.util.OpenRequest
+import com.txtly.app.util.ShortcutActions
+import com.txtly.app.util.ShortcutRequest
 
 @Composable
 fun AppNavHost(
     pendingOpen: OpenRequest? = null,
-    onPendingConsumed: () -> Unit = {}
+    pendingShortcut: ShortcutRequest? = null,
+    onPendingConsumed: () -> Unit = {},
+    onShortcutConsumed: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val fileRepo = remember { FileRepository(context) }
+    val recentRepo = remember { RecentFilesRepository(context) }
+    val settingsRepo = remember { SettingsRepository(context) }
     val initial = remember { pendingOpen }
     val backStack = remember {
         mutableStateListOf<Screen>().apply {
@@ -31,6 +45,7 @@ fun AppNavHost(
         }
     }
     var handledRequest by remember { mutableStateOf(initial) }
+    var handledShortcut by remember { mutableStateOf<ShortcutRequest?>(null) }
     val current = backStack.last()
 
     fun openItem(item: RecentFile) {
@@ -66,6 +81,42 @@ fun AppNavHost(
         if (initial != null) onPendingConsumed()
     }
 
+    val shortcutOpenFileLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            fileRepo.persistUriPermission(uri)
+            val name = fileRepo.displayName(uri) ?: "file"
+            val entry = RecentFile(uri.toString(), name, false)
+            recentRepo.add(entry)
+            backStack.add(Screen.Editor(uri.toString(), name, null))
+        }
+    }
+    val shortcutOpenFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            fileRepo.persistUriPermission(uri)
+            val name = fileRepo.displayName(uri) ?: "Folder"
+            settingsRepo.lastFolderUri = uri.toString()
+            val entry = RecentFile(uri.toString(), name, true)
+            recentRepo.add(entry)
+            backStack.add(Screen.Browser(uri.toString(), name))
+        }
+    }
+
+    LaunchedEffect(pendingShortcut) {
+        val request = pendingShortcut ?: return@LaunchedEffect
+        if (request == handledShortcut) return@LaunchedEffect
+        handledShortcut = request
+        when (request.action) {
+            ShortcutActions.NEW_FILE -> backStack.add(Screen.Editor("", "", newDocument = true))
+            ShortcutActions.OPEN_FILE -> shortcutOpenFileLauncher.launch(arrayOf("*/*"))
+            ShortcutActions.OPEN_FOLDER -> shortcutOpenFolderLauncher.launch(null)
+        }
+        onShortcutConsumed()
+    }
+
     BackHandler(enabled = backStack.size > 1) {
         backStack.removeLastOrNull()
     }
@@ -93,6 +144,7 @@ fun AppNavHost(
             folderUri = s.folderUri,
             external = s.external,
             readOnly = s.readOnly,
+            newDocument = s.newDocument,
             githubMeta = s.githubMeta,
             onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
             onOpenFile = { uri, name, folder ->

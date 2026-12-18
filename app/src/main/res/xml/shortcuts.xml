@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_file"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_new_file_short"
+        android:shortcutLongLabel="@string/shortcut_new_file_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled"
+        android:icon="@drawable/ic_shortcut_new_file">
+        <intent
+            android:action="com.txtly.app.action.NEW_FILE"
+            android:targetPackage="com.txtly.app"
+            android:targetClass="com.txtly.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_file"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_open_file_short"
+        android:shortcutLongLabel="@string/shortcut_open_file_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled"
+        android:icon="@drawable/ic_file">
+        <intent
+            android:action="com.txtly.app.action.OPEN_FILE"
+            android:targetPackage="com.txtly.app"
+            android:targetClass="com.txtly.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_folder"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_open_folder_short"
+        android:shortcutLongLabel="@string/shortcut_open_folder_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled"
+        android:icon="@drawable/ic_folder">
+        <intent
+            android:action="com.txtly.app.action.OPEN_FOLDER"
+            android:targetPackage="com.txtly.app"
+            android:targetClass="com.txtly.app.MainActivity" />
+    </shortcut>
+</shortcuts>

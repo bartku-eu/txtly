@@ -199,4 +199,22 @@
     <string name="search_scope_whole_repo">Searching whole repository</string>
     <string name="open_repo_title">Open repository</string>
     <string name="open_repo">Open repo</string>
+
+    <!-- App shortcuts & new document -->
+    <string name="shortcut_new_file_short">New file</string>
+    <string name="shortcut_new_file_long">New text document</string>
+    <string name="shortcut_open_file_short">Open file</string>
+    <string name="shortcut_open_file_long">Open text file</string>
+    <string name="shortcut_open_folder_short">Open folder</string>
+    <string name="shortcut_open_folder_long">Browse folder</string>
+    <string name="shortcut_disabled">Shortcut unavailable</string>
+    <string name="new_file_default_name">New file.txt</string>
+    <string name="extension_label">File extension</string>
+    <string name="extension_sheet_title">File extension</string>
+    <string name="extension_sheet_subtitle">New file · choose document type</string>
+    <string name="extension_other">Other…</string>
+    <string name="extension_desc_text">Text</string>
+    <string name="extension_desc_custom">custom</string>
+    <string name="custom_extension_title">Custom extension</string>
+    <string name="custom_extension_hint">e.g. kt, toml, conf</string>
 </resources>
