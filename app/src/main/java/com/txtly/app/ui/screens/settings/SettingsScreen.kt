@@ -7,7 +7,15 @@ import android.net.Uri
 import android.os.Build
 import com.txtly.app.TxtlyApplication
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,14 +32,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +60,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -75,6 +88,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var fixDiagrams by remember { mutableStateOf(repo.fixDiagrams) }
     var renderMath by remember { mutableStateOf(repo.renderMath) }
     var language by remember { mutableStateOf(repo.language) }
+    var expandedSetting by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var hasAccess by remember { mutableStateOf(StorageAccess.hasAccess(context)) }
@@ -125,18 +139,68 @@ fun SettingsScreen(onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(stringResource(R.string.appearance), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("system" to stringResource(R.string.auto), "light" to stringResource(R.string.light), "dark" to stringResource(R.string.dark)).forEach { (mode, label) ->
-                    androidx.compose.material3.FilterChip(
-                        selected = themeMode == mode,
-                        onClick = {
+            val themeOptions = listOf(
+                "system" to stringResource(R.string.auto),
+                "light" to stringResource(R.string.light),
+                "dark" to stringResource(R.string.dark)
+            )
+            val languageOptions = listOf(
+                "en" to stringResource(R.string.english),
+                "pl" to stringResource(R.string.polish)
+            )
+            val currentThemeLabel = themeOptions.firstOrNull { it.first == themeMode }?.second
+                ?: stringResource(R.string.auto)
+            val currentLanguageLabel = languageOptions.firstOrNull { it.first == language }?.second
+                ?: stringResource(R.string.english)
+
+            Text(stringResource(R.string.appearance_language), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                tonalElevation = 1.dp
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    ExpandableSettingRow(
+                        title = currentThemeLabel,
+                        subtitle = stringResource(R.string.settings_theme),
+                        expanded = expandedSetting == "theme",
+                        onToggle = {
+                            expandedSetting = if (expandedSetting == "theme") null else "theme"
+                        },
+                        options = themeOptions,
+                        selectedKey = themeMode,
+                        onSelect = { mode ->
                             themeMode = mode
                             repo.themeMode = mode
-                            ThemeManager.override.value = when (mode) { "dark" -> true; "light" -> false; else -> null }
+                            ThemeManager.override.value = when (mode) {
+                                "dark" -> true
+                                "light" -> false
+                                else -> null
+                            }
                             AppearanceManager.themeMode.value = mode
+                            expandedSetting = null
+                        }
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 18.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    ExpandableSettingRow(
+                        title = currentLanguageLabel,
+                        subtitle = stringResource(R.string.settings_language),
+                        expanded = expandedSetting == "language",
+                        onToggle = {
+                            expandedSetting = if (expandedSetting == "language") null else "language"
                         },
-                        label = { Text(label) }
+                        options = languageOptions,
+                        selectedKey = language,
+                        onSelect = { code ->
+                            language = code
+                            repo.language = code
+                            expandedSetting = null
+                            (context as? Activity)?.let { act -> act.recreate() }
+                        }
                     )
                 }
             }
@@ -146,24 +210,15 @@ fun SettingsScreen(onBack: () -> Unit) {
                 onValueChange = { fontSize = it.toInt() },
                 onValueChangeFinished = { repo.fontSize = fontSize; AppearanceManager.fontSize.value = fontSize },
                 valueRange = 12f..24f,
-                steps = 5
+                steps = 5,
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    activeTickColor = MaterialTheme.colorScheme.onPrimary,
+                    inactiveTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                    inactiveTickColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                )
             )
-            Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("en" to stringResource(R.string.english), "pl" to stringResource(R.string.polish)).forEach { (code, label) ->
-                    androidx.compose.material3.FilterChip(
-                        selected = language == code,
-                        onClick = {
-                            language = code
-                            repo.language = code
-                            (context as? Activity)?.let { act ->
-                                act.recreate()
-                            }
-                        },
-                        label = { Text(label) }
-                    )
-                }
-            }
             Text(stringResource(R.string.file_access), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -234,6 +289,91 @@ fun SettingsScreen(onBack: () -> Unit) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun ExpandableSettingRow(
+    title: String,
+    subtitle: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    options: List<Pair<String, String>>,
+    selectedKey: String,
+    onSelect: (String) -> Unit
+) {
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(150),
+        label = "settingsChevron"
+    )
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                painterResource(R.drawable.ic_chevron_down),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = chevronRotation }
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(150)) + fadeIn(tween(150)),
+            exit = shrinkVertically(animationSpec = tween(120)) + fadeOut(tween(120))
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                options.forEachIndexed { index, option ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(option.first) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = selectedKey == option.first,
+                            onClick = null,
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = MaterialTheme.colorScheme.primary,
+                                unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            option.second,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    if (index < options.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 68.dp, end = 20.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        )
+                    }
+                }
+            }
         }
     }
 }
