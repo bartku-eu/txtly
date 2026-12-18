@@ -218,4 +218,6 @@
     <string name="custom_extension_title">Custom extension</string>
     <string name="custom_extension_hint">e.g. kt, toml, conf</string>
     <string name="appearance_language">Appearance &amp; language</string>
+    <string name="access_full_short">Full</string>
+    <string name="access_read_only_short">Read-only</string>
 </resources>
