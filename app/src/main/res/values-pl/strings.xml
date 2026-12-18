@@ -218,6 +218,5 @@
     <string name="custom_extension_title">Własne rozszerzenie</string>
     <string name="custom_extension_hint">np. kt, toml, conf</string>
     <string name="appearance_language">Wygląd i język</string>
-    <string name="access_full_short">Pełny</string>
-    <string name="access_read_only_short">Tylko odczyt</string>
+    <string name="access_settings">Ustawienia dostępu</string>
 </resources>

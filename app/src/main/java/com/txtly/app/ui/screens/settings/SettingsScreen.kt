@@ -151,18 +151,12 @@ fun SettingsScreen(onBack: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ) {
-                    Text(
-                        "${fontSize}px",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
+                Text(
+                    "${fontSize}px",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             Slider(
                 value = fontSize.toFloat(),
@@ -243,6 +237,32 @@ fun SettingsScreen(onBack: () -> Unit) {
                     )
                 }
             }
+            Text(stringResource(R.string.reader), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                tonalElevation = 1.dp
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(stringResource(R.string.fix_diagrams))
+                            Text(stringResource(R.string.fix_diagrams_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = fixDiagrams, onCheckedChange = { fixDiagrams = it; repo.fixDiagrams = it; AppearanceManager.fixDiagrams.value = it })
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(stringResource(R.string.render_math))
+                            Text(stringResource(R.string.render_math_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = renderMath, onCheckedChange = { renderMath = it; repo.renderMath = it; AppearanceManager.renderMath.value = it })
+                    }
+                }
+            }
+
+            Text(stringResource(R.string.access_settings), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Surface(
                 onClick = { requestAccess() },
                 modifier = Modifier.fillMaxWidth(),
@@ -273,7 +293,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         )
                     }
                     Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Column(Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.file_access),
                             style = MaterialTheme.typography.titleMedium,
@@ -288,58 +308,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (hasAccess) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.errorContainer,
-                            contentColor = if (hasAccess) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onErrorContainer
-                        ) {
-                            Text(
-                                stringResource(
-                                    if (hasAccess) R.string.access_full_short
-                                    else R.string.access_read_only_short
-                                ),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                            )
-                        }
-                        Icon(
-                            painterResource(R.drawable.ic_chevron_right),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-            Text(stringResource(R.string.reader), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                tonalElevation = 1.dp
-            ) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(stringResource(R.string.fix_diagrams))
-                            Text(stringResource(R.string.fix_diagrams_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(checked = fixDiagrams, onCheckedChange = { fixDiagrams = it; repo.fixDiagrams = it; AppearanceManager.fixDiagrams.value = it })
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(stringResource(R.string.render_math))
-                            Text(stringResource(R.string.render_math_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(checked = renderMath, onCheckedChange = { renderMath = it; repo.renderMath = it; AppearanceManager.renderMath.value = it })
                     }
                 }
             }
