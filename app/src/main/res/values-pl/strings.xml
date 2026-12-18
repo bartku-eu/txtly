@@ -217,4 +217,5 @@
     <string name="extension_desc_custom">własne</string>
     <string name="custom_extension_title">Własne rozszerzenie</string>
     <string name="custom_extension_hint">np. kt, toml, conf</string>
+    <string name="file_name">Nazwa pliku</string>
 </resources>

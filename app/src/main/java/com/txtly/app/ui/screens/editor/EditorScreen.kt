@@ -193,6 +193,8 @@ fun EditorScreen(
     var showExtensionSheet by remember { mutableStateOf(false) }
     var showCustomExtensionDialog by remember { mutableStateOf(false) }
     var customExtensionInput by remember { mutableStateOf("") }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var renameInput by remember { mutableStateOf("") }
     val initialUntitled = remember { newDocument && fileUri.isBlank() }
     val isUntitled = newDocument && currentUri.isBlank()
     val editorFocusRequester = remember { FocusRequester() }
@@ -542,7 +544,7 @@ fun EditorScreen(
 
     val hasUnsavedChanges = originalText != null && textFieldValue.text != originalText
 
-    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showQuickAppearance && !showFabMenu && !showUnsavedDialog && !showReadOnlyDialog && !showGithubCopyDialog && !showExtensionSheet && !showCustomExtensionDialog) {
+    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showQuickAppearance && !showFabMenu && !showUnsavedDialog && !showReadOnlyDialog && !showGithubCopyDialog && !showExtensionSheet && !showCustomExtensionDialog && !showRenameDialog) {
         showUnsavedDialog = true
     }
 
@@ -570,38 +572,55 @@ fun EditorScreen(
                 Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp))
             }
             if (isUntitled) {
+                val baseName = currentName.substringBeforeLast('.', currentName).ifBlank {
+                    defaultNewDocName.substringBeforeLast('.', defaultNewDocName)
+                }
                 Row(
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f).padding(start = 8.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val baseName = currentName.substringBeforeLast('.', currentName).ifBlank { defaultNewDocName }
-                    Text(
-                        baseName,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        fontSize = 20.sp,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        Text(
+                            baseName,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 20.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    renameInput = baseName
+                                    showRenameDialog = true
+                                }
+                                .padding(horizontal = 4.dp, vertical = 6.dp)
+                        )
+                    }
                     Spacer(Modifier.width(8.dp))
-                    Surface(
-                        onClick = { showExtensionSheet = true },
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                    Box(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showExtensionSheet = true },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                         ) {
-                            Text(".${extension.ifBlank { "txt" }}", fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                            Icon(
-                                painterResource(R.drawable.ic_chevron_down),
-                                contentDescription = stringResource(R.string.extension_label),
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(".${extension.ifBlank { "txt" }}", fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Icon(
+                                    painterResource(R.drawable.ic_chevron_down),
+                                    contentDescription = stringResource(R.string.extension_label),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -1250,6 +1269,41 @@ fun EditorScreen(
                 }
             }
         }
+    }
+
+    if (showRenameDialog && isUntitled) {
+        val cleanName = renameInput.trim().trimEnd('.')
+        AppDialog(
+            onDismiss = { showRenameDialog = false },
+            title = stringResource(R.string.rename),
+            iconRes = R.drawable.ic_edit,
+            content = {
+                OutlinedTextField(
+                    value = renameInput,
+                    onValueChange = { renameInput = it },
+                    label = { Text(stringResource(R.string.file_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+            },
+            actions = {
+                TextButton(onClick = { showRenameDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+                Button(
+                    onClick = {
+                        if (cleanName.isNotEmpty()) {
+                            val ext = currentName.substringAfterLast('.', "").ifBlank { "txt" }
+                            currentName = "$cleanName.$ext"
+                        }
+                        showRenameDialog = false
+                    },
+                    enabled = cleanName.isNotEmpty(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text(stringResource(R.string.ok)) }
+            }
+        )
     }
 
     if (showExtensionSheet && isUntitled) {
