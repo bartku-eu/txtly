@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +51,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -94,12 +97,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -150,6 +155,7 @@ fun EditorScreen(
     val scope = rememberCoroutineScope()
     val defaultNewDocName = stringResource(R.string.new_file_default_name)
     val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
 
     var currentUri by remember { mutableStateOf(fileUri) }
     var currentName by remember { mutableStateOf(if (newDocument) defaultNewDocName else fileName) }
@@ -193,11 +199,12 @@ fun EditorScreen(
     var showExtensionSheet by remember { mutableStateOf(false) }
     var showCustomExtensionDialog by remember { mutableStateOf(false) }
     var customExtensionInput by remember { mutableStateOf("") }
-    var showRenameDialog by remember { mutableStateOf(false) }
-    var renameInput by remember { mutableStateOf("") }
+    var isRenaming by remember { mutableStateOf(false) }
+    var renameFieldValue by remember { mutableStateOf(TextFieldValue("")) }
     val initialUntitled = remember { newDocument && fileUri.isBlank() }
     val isUntitled = newDocument && currentUri.isBlank()
     val editorFocusRequester = remember { FocusRequester() }
+    val renameFocusRequester = remember { FocusRequester() }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     LaunchedEffect(drawerOpen) { if (drawerOpen) drawerState.open() else drawerState.close() }
@@ -331,6 +338,14 @@ fun EditorScreen(
         }
     }
 
+    LaunchedEffect(isRenaming) {
+        if (isRenaming) {
+            kotlinx.coroutines.delay(60)
+            runCatching { renameFocusRequester.requestFocus() }
+            keyboardController?.show()
+        }
+    }
+
     LaunchedEffect(writable, hasAccess, external) {
         if (external && !writable && !hasAccess && StorageAccess.canRequestAccess() && !settingsRepo.allFilesPromptShown) {
             settingsRepo.allFilesPromptShown = true
@@ -442,13 +457,38 @@ fun EditorScreen(
         textFieldValue = TextFieldValue(newText)
     }
 
-    fun applyNewExtension(rawExtension: String) {
-        val clean = normalizeExtension(rawExtension) ?: return
-        val base = currentName.substringBeforeLast('.', currentName).ifBlank {
+    fun currentBaseName(): String =
+        currentName.substringBeforeLast('.', currentName).ifBlank {
             defaultNewDocName.substringBeforeLast('.', defaultNewDocName)
         }
+
+    fun applyNewExtension(rawExtension: String) {
+        val clean = normalizeExtension(rawExtension) ?: return
+        val base = currentBaseName()
         currentName = "$base.$clean"
         showExtensionSheet = false
+    }
+
+    fun startRename() {
+        val base = currentBaseName()
+        renameFieldValue = TextFieldValue(base, selection = TextRange(0, base.length))
+        isRenaming = true
+    }
+
+    fun cancelRename() {
+        isRenaming = false
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
+
+    fun commitRename() {
+        val clean = renameFieldValue.text.trim().trimEnd('.')
+        if (clean.isEmpty()) return
+        val ext = currentName.substringAfterLast('.', "").ifBlank { "txt" }
+        currentName = "$clean.$ext"
+        isRenaming = false
+        focusManager.clearFocus()
+        keyboardController?.hide()
     }
 
     fun notify(message: String) {
@@ -544,7 +584,7 @@ fun EditorScreen(
 
     val hasUnsavedChanges = originalText != null && textFieldValue.text != originalText
 
-    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showQuickAppearance && !showFabMenu && !showUnsavedDialog && !showReadOnlyDialog && !showGithubCopyDialog && !showExtensionSheet && !showCustomExtensionDialog && !showRenameDialog) {
+    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showQuickAppearance && !showFabMenu && !showUnsavedDialog && !showReadOnlyDialog && !showGithubCopyDialog && !showExtensionSheet && !showCustomExtensionDialog && !isRenaming) {
         showUnsavedDialog = true
     }
 
@@ -555,6 +595,10 @@ fun EditorScreen(
             showQuickAppearance -> showQuickAppearance = false
             showFabMenu -> showFabMenu = false
         }
+    }
+
+    BackHandler(enabled = isRenaming) {
+        cancelRename()
     }
 
     val useDarkSyntax = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -568,57 +612,104 @@ fun EditorScreen(
             modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).statusBarsPadding().height(64.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { if (hasUnsavedChanges) showUnsavedDialog = true else onBack() }) {
+            IconButton(onClick = {
+                when {
+                    isRenaming -> cancelRename()
+                    hasUnsavedChanges -> showUnsavedDialog = true
+                    else -> onBack()
+                }
+            }) {
                 Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp))
             }
             if (isUntitled) {
-                val baseName = currentName.substringBeforeLast('.', currentName).ifBlank {
-                    defaultNewDocName.substringBeforeLast('.', defaultNewDocName)
-                }
+                val baseName = currentBaseName()
                 Row(
                     modifier = Modifier.weight(1f).padding(start = 8.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        Text(
-                            baseName,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            fontSize = 20.sp,
+                    if (isRenaming) {
+                        BasicTextField(
+                            value = renameFieldValue,
+                            onValueChange = { value ->
+                                renameFieldValue = value.copy(text = value.text.replace('\n', ' '))
+                            },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    renameInput = baseName
-                                    showRenameDialog = true
+                                .weight(1f)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                                .focusRequester(renameFocusRequester),
+                            singleLine = true,
+                            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { commitRename() }),
+                            decorationBox = { innerTextField ->
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                                    innerTextField()
                                 }
-                                .padding(horizontal = 4.dp, vertical = 6.dp)
+                            }
                         )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { showExtensionSheet = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(2.dp))
+                        val canCommitRename = renameFieldValue.text.trim().trimEnd('.').isNotEmpty()
+                        IconButton(
+                            onClick = { commitRename() },
+                            enabled = canCommitRename,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_check),
+                                contentDescription = stringResource(R.string.ok),
+                                tint = if (canCommitRename) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    } else {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            Text(
+                                baseName,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 20.sp,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { startRename() }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clickable { showExtensionSheet = true },
+                            contentAlignment = Alignment.Center
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .height(26.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Text(".${extension.ifBlank { "txt" }}", fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Text(
+                                    ".${extension.ifBlank { "txt" }}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
                                 Icon(
                                     painterResource(R.drawable.ic_chevron_down),
                                     contentDescription = stringResource(R.string.extension_label),
-                                    modifier = Modifier.size(16.dp)
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
                         }
@@ -1269,41 +1360,6 @@ fun EditorScreen(
                 }
             }
         }
-    }
-
-    if (showRenameDialog && isUntitled) {
-        val cleanName = renameInput.trim().trimEnd('.')
-        AppDialog(
-            onDismiss = { showRenameDialog = false },
-            title = stringResource(R.string.rename),
-            iconRes = R.drawable.ic_edit,
-            content = {
-                OutlinedTextField(
-                    value = renameInput,
-                    onValueChange = { renameInput = it },
-                    label = { Text(stringResource(R.string.file_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-            },
-            actions = {
-                TextButton(onClick = { showRenameDialog = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-                Button(
-                    onClick = {
-                        if (cleanName.isNotEmpty()) {
-                            val ext = currentName.substringAfterLast('.', "").ifBlank { "txt" }
-                            currentName = "$cleanName.$ext"
-                        }
-                        showRenameDialog = false
-                    },
-                    enabled = cleanName.isNotEmpty(),
-                    shape = RoundedCornerShape(12.dp)
-                ) { Text(stringResource(R.string.ok)) }
-            }
-        )
     }
 
     if (showExtensionSheet && isUntitled) {

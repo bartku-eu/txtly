@@ -26,3 +26,6 @@ keystore.properties
 
 # Build ID lock
 build-state.lock
+
+# Local APK backups
+backups/
