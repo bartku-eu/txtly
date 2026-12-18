@@ -15,7 +15,7 @@ sealed class Screen {
         val readOnly: Boolean = false,
         /** Canonical GitHub entry when the editor edits a cached GitHub file. */
         val githubMeta: RecentFile? = null,
-        /** New unsaved document started from the launcher shortcut. */
+        /** New unsaved document started from a launcher shortcut or the folder FAB. */
         val newDocument: Boolean = false
     ) : Screen()
     data class GitHub(

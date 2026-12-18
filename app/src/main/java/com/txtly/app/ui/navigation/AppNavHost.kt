@@ -136,7 +136,8 @@ fun AppNavHost(
             displayName = s.displayName,
             onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
             onOpenFile = { uri, name -> backStack.add(Screen.Editor(uri, name, s.treeUri)) },
-            onOpenFolder = { uri, name -> backStack.add(Screen.Browser(uri, name)) }
+            onOpenFolder = { uri, name -> backStack.add(Screen.Browser(uri, name)) },
+            onNewFile = { backStack.add(Screen.Editor("", "", newDocument = true)) }
         )
         is Screen.Editor -> EditorScreen(
             fileUri = s.uri,

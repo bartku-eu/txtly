@@ -96,7 +96,8 @@ fun FileBrowserScreen(
     displayName: String,
     onBack: () -> Unit,
     onOpenFile: (String, String) -> Unit,
-    onOpenFolder: (String, String) -> Unit
+    onOpenFolder: (String, String) -> Unit,
+    onNewFile: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val fileRepo = remember { FileRepository(context) }
@@ -172,7 +173,6 @@ fun FileBrowserScreen(
     }
 
     // dialogs
-    var showCreateFile by remember { mutableStateOf(false) }
     var showCreateFolder by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<FileNode?>(null) }
     var deleteTarget by remember { mutableStateOf<FileNode?>(null) }
@@ -387,8 +387,7 @@ fun FileBrowserScreen(
                         iconRes = R.drawable.ic_file,
                         onClick = {
                             showFabMenu = false
-                            nameInput = ""
-                            showCreateFile = true
+                            onNewFile()
                         }
                     )
                     SpeedDialAction(
@@ -412,16 +411,6 @@ fun FileBrowserScreen(
         }
     }
 
-    if (showCreateFile) {
-        NameDialog(stringResource(R.string.new_file), nameInput, { nameInput = it }, {
-            showCreateFile = false
-            scope.launch {
-                fileRepo.createFile(currentUri, nameInput.ifBlank { "untitled.txt" }, mimeTypeFor(nameInput))
-                nameInput = ""
-                reloadKey++
-            }
-        }, { showCreateFile = false; nameInput = "" })
-    }
     if (showCreateFolder) {
         NameDialog(stringResource(R.string.new_folder), nameInput, { nameInput = it }, {
             showCreateFolder = false
@@ -618,19 +607,6 @@ private fun NameDialog(
             }
         }
     )
-}
-
-private fun mimeTypeFor(name: String): String {
-    val ext = name.substringAfterLast('.', "").lowercase()
-    return when (ext) {
-        "html", "htm" -> "text/html"
-        "css" -> "text/css"
-        "js" -> "application/javascript"
-        "json" -> "application/json"
-        "xml" -> "application/xml"
-        "md" -> "text/markdown"
-        else -> "text/plain"
-    }
 }
 
 @Composable
