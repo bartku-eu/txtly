@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.txtly.app.R
 import com.txtly.app.ui.theme.AppearanceManager
 import com.txtly.app.util.MdBlock
+import com.txtly.app.util.SyntaxHighlighter
 import com.txtly.app.util.isMathCandidate
 import com.txtly.app.util.parseMarkdown
 
@@ -74,12 +76,13 @@ fun MarkdownPreview(
         } else {
             val texts = blocks.map { block ->
                 when (block) {
-                    is MdBlock.Heading, is MdBlock.Paragraph, is MdBlock.Bullet, is MdBlock.Numbered -> {
+                    is MdBlock.Heading, is MdBlock.Paragraph, is MdBlock.Bullet, is MdBlock.Numbered, is MdBlock.Task -> {
                         val raw = when (block) {
                             is MdBlock.Heading -> block.text
                             is MdBlock.Paragraph -> block.text
                             is MdBlock.Bullet -> block.text
                             is MdBlock.Numbered -> block.text
+                            is MdBlock.Task -> block.text
                             else -> ""
                         }
                         renderedText(raw, mathEnabled)
@@ -145,6 +148,8 @@ fun MarkdownPreview(
                 is MdBlock.Paragraph -> rememberInline(block.text, bodySize, color)
                 is MdBlock.Bullet -> rememberInline(block.text, bodySize, color)
                 is MdBlock.Numbered -> rememberInline(block.text, bodySize, color)
+                is MdBlock.Task -> rememberInline(block.text, bodySize, color)
+                is MdBlock.Table -> rememberInline(block.headers.joinToString(" | "), bodySize, color)
                 else -> null
             }
 
@@ -246,7 +251,38 @@ fun MarkdownPreview(
                         }
                     }
                 }
-                is MdBlock.CodeBlock -> CodeBlockView(block.text)
+                is MdBlock.Task -> {
+                    Row {
+                        Text(
+                            if (block.done) "☑  " else "☐  ",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (block.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (inline != null) {
+                            Text(
+                                inline.annotated,
+                                inlineContent = inline.content,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = bodySize),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                onTextLayout = onLayout
+                            )
+                        }
+                    }
+                }
+                is MdBlock.Table -> {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        TableRowView(block.headers, block.alignments, bodySize, header = true)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        block.rows.forEach { row ->
+                            TableRowView(row, block.alignments, bodySize, header = false)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        }
+                    }
+                }
+                is MdBlock.CodeBlock -> CodeBlockView(block.text, block.language)
                 is MdBlock.MathBlock -> MathBlockView(block.latex)
                 is MdBlock.Spacer -> Spacer(Modifier.height(4.dp))
             }
@@ -255,8 +291,38 @@ fun MarkdownPreview(
 }
 
 @Composable
-private fun CodeBlockView(code: String) {
+private fun TableRowView(cells: List<String>, alignments: List<Int>, fontSize: TextUnit, header: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        cells.forEachIndexed { idx, cell ->
+            val align = alignments.getOrElse(idx) { 0 }
+            val textAlign = when (align) {
+                2 -> androidx.compose.ui.text.style.TextAlign.End
+                1 -> androidx.compose.ui.text.style.TextAlign.Center
+                else -> androidx.compose.ui.text.style.TextAlign.Start
+            }
+            Text(
+                cell,
+                modifier = Modifier.weight(1f),
+                fontSize = fontSize,
+                fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal,
+                textAlign = textAlign,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun CodeBlockView(code: String, language: String) {
     val color = MaterialTheme.colorScheme.onSurface
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val highlighted = remember(code, language, darkTheme) {
+        if (language.isBlank()) null
+        else SyntaxHighlighter.highlight(code, language, darkTheme)
+    }
     if (AppearanceManager.fixDiagrams.value) {
         // Diagrams must never wrap and every glyph must share the same advance width,
         // hence the bundled monospace font with full box-drawing/arrow coverage.
@@ -267,7 +333,7 @@ private fun CodeBlockView(code: String) {
                 .padding(8.dp)
         ) {
             Text(
-                code,
+                highlighted ?: AnnotatedString(code),
                 fontFamily = DiagramFont,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
@@ -277,7 +343,7 @@ private fun CodeBlockView(code: String) {
         }
     } else {
         Text(
-            code,
+            highlighted ?: AnnotatedString(code),
             fontFamily = FontFamily.Monospace,
             fontSize = 13.sp,
             lineHeight = 20.sp,

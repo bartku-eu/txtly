@@ -58,6 +58,10 @@ class SettingsRepository(context: Context = TxtlyApplication.instance) {
         get() = prefs.getBoolean("render_math", true)
         set(value) { prefs.edit().putBoolean("render_math", value).apply() }
 
+    var folderSort: String
+        get() = prefs.getString("folder_sort", "name_asc") ?: "name_asc"
+        set(value) { prefs.edit().putString("folder_sort", value).apply() }
+
     var allFilesPromptShown: Boolean
         get() = prefs.getBoolean("all_files_prompt_shown", false)
         set(value) { prefs.edit().putBoolean("all_files_prompt_shown", value).apply() }

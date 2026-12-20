@@ -219,4 +219,12 @@
     <string name="custom_extension_hint">np. kt, toml, conf</string>
     <string name="appearance_language">Wygląd i język</string>
     <string name="access_settings">Ustawienia dostępu</string>
+    <string name="restore_draft_title">Przywrócić niezapisany tekst?</string>
+    <string name="restore_draft_message">Txtly znalazł niezapisane zmiany z poprzedniej sesji.</string>
+    <string name="restore">Przywróć</string>
+    <string name="dont_restore">Nie przywracaj</string>
+    <string name="sort_newest">Najnowsze</string>
+    <string name="sort_oldest">Najstarsze</string>
+    <string name="in_folders">W folderach</string>
+    <string name="search_folders_loading">Szukam w folderach…</string>
 </resources>

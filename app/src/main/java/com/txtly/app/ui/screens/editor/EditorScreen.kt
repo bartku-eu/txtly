@@ -115,6 +115,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.txtly.app.R
 import com.txtly.app.data.model.FileNode
+import com.txtly.app.data.repository.DraftStore
 import com.txtly.app.data.repository.FavoritesRepository
 import com.txtly.app.data.repository.FileRepository
 import com.txtly.app.data.repository.RecentFilesRepository
@@ -128,6 +129,7 @@ import com.txtly.app.ui.components.AppDialog
 import com.txtly.app.ui.components.FileTypeIcon
 import com.txtly.app.ui.components.SpeedDialAction
 import com.txtly.app.util.StorageAccess
+import java.nio.charset.Charset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -152,6 +154,7 @@ fun EditorScreen(
     val recentRepo = remember { RecentFilesRepository(context) }
     val favoritesRepo = remember { FavoritesRepository(context) }
     val settingsRepo = remember { SettingsRepository(context) }
+    val draftStore = remember { DraftStore(context) }
     val scope = rememberCoroutineScope()
     val defaultNewDocName = stringResource(R.string.new_file_default_name)
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -201,6 +204,12 @@ fun EditorScreen(
     var customExtensionInput by remember { mutableStateOf("") }
     var isRenaming by remember { mutableStateOf(false) }
     var renameFieldValue by remember { mutableStateOf(TextFieldValue("")) }
+    var currentCharset by remember { mutableStateOf<Charset>(Charsets.UTF_8) }
+    var currentBom by remember { mutableStateOf<ByteArray?>(null) }
+    var loadedDiskText by remember { mutableStateOf("") }
+    var pendingDraft by remember { mutableStateOf<com.txtly.app.data.repository.Draft?>(null) }
+    var showRestoreDraftDialog by remember { mutableStateOf(false) }
+    val draftKey = if (newDocument && fileUri.isBlank()) "__new__" else currentUri
     val initialUntitled = remember { newDocument && fileUri.isBlank() }
     val isUntitled = newDocument && currentUri.isBlank()
     val editorFocusRequester = remember { FocusRequester() }
@@ -306,19 +315,32 @@ fun EditorScreen(
         if (initialUntitled) {
             loading = false
             originalText = ""
+            val draft = draftStore.load("__new__")
+            if (draft != null && draft.text.isNotEmpty()) {
+                pendingDraft = draft
+                showRestoreDraftDialog = true
+            }
             return@LaunchedEffect
         }
         loading = true
         try {
-            val content = fileRepo.readText(uri)
-            textFieldValue = TextFieldValue(content)
-            originalText = content
+            val textFile = fileRepo.readTextFile(uri)
+            currentCharset = textFile.charset
+            currentBom = textFile.bom
+            loadedDiskText = textFile.text
+            textFieldValue = TextFieldValue(textFile.text)
+            originalText = textFile.text
             val meta = githubMeta
             if (meta != null) {
                 recentRepo.add(meta.copy(name = currentName))
                 Toast.makeText(context, context.getString(R.string.github_copy_notice), Toast.LENGTH_LONG).show()
             } else if (!external || fileRepo.isPersistedUri(uri)) {
                 recentRepo.add(RecentFile(currentUri, currentName, false))
+            }
+            val draft = draftStore.load(currentUri)
+            if (draft != null && draft.text.isNotEmpty() && draft.text != textFile.text) {
+                pendingDraft = draft
+                showRestoreDraftDialog = true
             }
         } catch (e: CancellationException) {
             throw e
@@ -507,16 +529,26 @@ fun EditorScreen(
             if (thenExit) showUnsavedDialog = true
             return@rememberLauncherForActivityResult
         }
+        val oldUri = currentUri
         scope.launch {
             saving = true
             val saved = try {
-                fileRepo.writeText(target, textFieldValue.text)
+                fileRepo.writeText(
+                    target,
+                    textFieldValue.text,
+                    if (fromUntitled) Charsets.UTF_8 else currentCharset,
+                    if (fromUntitled) null else currentBom
+                )
                 fileRepo.persistUriPermission(target, read = true, write = true)
                 currentUri = target.toString()
                 currentName = fileRepo.displayName(target) ?: currentName
                 githubSource = null
                 writable = true
                 originalText = textFieldValue.text
+                loadedDiskText = textFieldValue.text
+                draftStore.clear("__new__")
+                draftStore.clear(oldUri)
+                draftStore.clear(target.toString())
                 recentRepo.add(RecentFile(target.toString(), currentName, false))
                 true
             } catch (e: CancellationException) {
@@ -561,8 +593,10 @@ fun EditorScreen(
         scope.launch {
             saving = true
             val saved = try {
-                fileRepo.writeText(uri, textFieldValue.text)
+                fileRepo.writeText(uri, textFieldValue.text, currentCharset, currentBom)
                 originalText = textFieldValue.text
+                loadedDiskText = textFieldValue.text
+                draftStore.clear(currentUri)
                 writable = true
                 true
             } catch (e: CancellationException) {
@@ -583,8 +617,26 @@ fun EditorScreen(
     }
 
     val hasUnsavedChanges = originalText != null && textFieldValue.text != originalText
+    val currentDraftKey = if (isUntitled) "__new__" else currentUri
 
-    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showQuickAppearance && !showFabMenu && !showUnsavedDialog && !showReadOnlyDialog && !showGithubCopyDialog && !showExtensionSheet && !showCustomExtensionDialog && !isRenaming) {
+    LaunchedEffect(textFieldValue.text, currentDraftKey, loading, error, showRestoreDraftDialog) {
+        if (loading || error != null || showRestoreDraftDialog) return@LaunchedEffect
+        val hasContentToSave = textFieldValue.text != (originalText ?: "") ||
+            (isUntitled && textFieldValue.text.isNotEmpty())
+        if (!hasContentToSave) {
+            draftStore.clear(currentDraftKey)
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(500)
+        draftStore.save(
+            currentDraftKey,
+            currentName,
+            textFieldValue.text,
+            textFieldValue.selection.end.coerceIn(0, textFieldValue.text.length)
+        )
+    }
+
+    BackHandler(enabled = hasUnsavedChanges && !drawerOpen && !showFind && !showQuickAppearance && !showFabMenu && !showUnsavedDialog && !showReadOnlyDialog && !showGithubCopyDialog && !showExtensionSheet && !showCustomExtensionDialog && !isRenaming && !showRestoreDraftDialog) {
         showUnsavedDialog = true
     }
 
@@ -1136,6 +1188,35 @@ fun EditorScreen(
         }
     }
 
+    if (showRestoreDraftDialog) {
+        val draft = pendingDraft
+        AppDialog(
+            onDismiss = { showRestoreDraftDialog = false },
+            title = stringResource(R.string.restore_draft_title),
+            message = stringResource(R.string.restore_draft_message),
+            iconRes = R.drawable.ic_save,
+            actions = {
+                TextButton(onClick = {
+                    draftStore.clear(currentDraftKey)
+                    pendingDraft = null
+                    showRestoreDraftDialog = false
+                }) { Text(stringResource(R.string.dont_restore)) }
+                Button(
+                    onClick = {
+                        if (draft != null) {
+                            val restoredSelection = TextRange(draft.cursor.coerceIn(0, draft.text.length))
+                            textFieldValue = TextFieldValue(draft.text, restoredSelection)
+                            if (isUntitled && draft.name.isNotBlank()) currentName = draft.name
+                        }
+                        pendingDraft = null
+                        showRestoreDraftDialog = false
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text(stringResource(R.string.restore)) }
+            }
+        )
+    }
+
     if (showUnsavedDialog) {
         AppDialog(
             onDismiss = { showUnsavedDialog = false },
@@ -1143,7 +1224,11 @@ fun EditorScreen(
             message = stringResource(R.string.unsaved_message),
             iconRes = R.drawable.ic_save,
             actions = {
-                TextButton(onClick = { showUnsavedDialog = false; onBack() }) {
+                TextButton(onClick = {
+                    showUnsavedDialog = false
+                    draftStore.clear(currentDraftKey)
+                    onBack()
+                }) {
                     Text(stringResource(R.string.discard))
                 }
                 if (!isUntitled) {

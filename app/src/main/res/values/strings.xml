@@ -219,4 +219,12 @@
     <string name="custom_extension_hint">e.g. kt, toml, conf</string>
     <string name="appearance_language">Appearance &amp; language</string>
     <string name="access_settings">Access settings</string>
+    <string name="restore_draft_title">Restore unsaved text?</string>
+    <string name="restore_draft_message">Txtly found unsaved changes from your last session.</string>
+    <string name="restore">Restore</string>
+    <string name="dont_restore">Don\'t restore</string>
+    <string name="sort_newest">Newest first</string>
+    <string name="sort_oldest">Oldest first</string>
+    <string name="in_folders">In folders</string>
+    <string name="search_folders_loading">Searching folders…</string>
 </resources>

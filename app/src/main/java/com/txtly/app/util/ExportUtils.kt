@@ -94,7 +94,9 @@ object ExportUtils {
                     "ul,ol{padding-left:24px;} .math-block{text-align:center;margin:14px 0;}" +
                     "img.math-inline{vertical-align:middle;max-width:100%;} img.math-block{max-width:100%;}" +
                     "h1{border-bottom:1px solid #ccc;padding-bottom:6px;} hr{border:0;border-top:1px solid #ddd;margin:16px 0;}" +
-                    ".math-raw{font-family:$monoFamily;background:#f4f4f4;padding:8px 12px;border-radius:8px;}"
+                    ".math-raw{font-family:$monoFamily;background:#f4f4f4;padding:8px 12px;border-radius:8px;}" +
+                    "table{border-collapse:collapse;width:100%;margin:12px 0;} th,td{border:1px solid #ddd;padding:6px 10px;text-align:left;} th{background:#f4f4f4;font-weight:600;}" +
+                    "ul.tasks{list-style:none;padding-left:8px;}"
             )
             sb.append("</style></head><body>")
             val blocks = parseMarkdown(markdown)
@@ -130,6 +132,38 @@ object ExportUtils {
                     }
                     is MdBlock.CodeBlock -> {
                         sb.append("<pre><code>").append(escapeHtml(b.text)).append("</code></pre>")
+                        i++
+                    }
+                    is MdBlock.Task -> {
+                        sb.append("<ul class='tasks'>")
+                        while (i < blocks.size && blocks[i] is MdBlock.Task) {
+                            val item = blocks[i] as MdBlock.Task
+                            sb.append("<li>").append(if (item.done) "☑ " else "☐ ")
+                                .append(inlineHtml(item.text, 12f)).append("</li>")
+                            i++
+                        }
+                        sb.append("</ul>")
+                    }
+                    is MdBlock.Table -> {
+                        sb.append("<table><thead><tr>")
+                        b.headers.forEachIndexed { idx, h ->
+                            val align = when (b.alignments.getOrElse(idx) { 0 }) {
+                                1 -> "center"; 2 -> "right"; else -> "left"
+                            }
+                            sb.append("<th style='text-align:$align'>").append(inlineHtml(h, 12f)).append("</th>")
+                        }
+                        sb.append("</tr></thead><tbody>")
+                        b.rows.forEach { row ->
+                            sb.append("<tr>")
+                            row.forEachIndexed { idx, cell ->
+                                val align = when (b.alignments.getOrElse(idx) { 0 }) {
+                                    1 -> "center"; 2 -> "right"; else -> "left"
+                                }
+                                sb.append("<td style='text-align:$align'>").append(inlineHtml(cell, 12f)).append("</td>")
+                            }
+                            sb.append("</tr>")
+                        }
+                        sb.append("</tbody></table>")
                         i++
                     }
                     is MdBlock.MathBlock -> {
@@ -620,6 +654,37 @@ object ExportUtils {
                         ensureSpace(16f)
                         drawParagraph(block.text, bodyPaint, 11f, prefix = "${block.number}.  ", leftMargin = margin + 8f)
                         y += 4f
+                        first = false
+                    }
+                    is MdBlock.Task -> {
+                        ensureSpace(16f)
+                        drawParagraph(
+                            block.text, bodyPaint, 11f,
+                            prefix = if (block.done) "☑  " else "☐  ",
+                            leftMargin = margin + 8f
+                        )
+                        y += 4f
+                        first = false
+                    }
+                    is MdBlock.Table -> {
+                        y += 4f
+                        val header = block.headers.joinToString("  |  ")
+                        if (header.isNotEmpty()) {
+                            drawParagraph(header, bodyPaint, 11f)
+                        }
+                        block.rows.forEach { row ->
+                            drawParagraph(row.joinToString("  |  "), bodyPaint, 11f)
+                        }
+                        ensureSpace(6f)
+                        val c = canvas
+                        if (c != null) {
+                            val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = Color.LTGRAY
+                                strokeWidth = 1f
+                            }
+                            c.drawLine(margin, y, pageWidth - margin, y, linePaint)
+                        }
+                        y += 8f
                         first = false
                     }
                     is MdBlock.CodeBlock -> {

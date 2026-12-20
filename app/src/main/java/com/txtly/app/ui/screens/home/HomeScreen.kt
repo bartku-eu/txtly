@@ -90,6 +90,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.txtly.app.R
+import com.txtly.app.data.model.FileNode
 import com.txtly.app.data.model.RecentFile
 import com.txtly.app.data.repository.FavoritesRepository
 import com.txtly.app.data.repository.FileRepository
@@ -101,7 +102,9 @@ import com.txtly.app.ui.components.FileTypeIcon
 import com.txtly.app.ui.components.FilterPill
 import com.txtly.app.ui.components.SwipeableItem
 import com.txtly.app.ui.components.SpeedDialAction
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -203,6 +206,61 @@ fun HomeScreen(
             } else rf.name
             resolvedName.contains(trimmedQuery, ignoreCase = true)
         }
+    }
+
+    var folderResults by remember { mutableStateOf<List<HomeFolderHit>>(emptyList()) }
+    var folderSearching by remember { mutableStateOf(false) }
+
+    val folderSearchRoots = remember(recents, favorites, selectedFilter) {
+        val list = if (selectedFilter == HomeFilter.Favorites) favorites else recents
+        list.filter { it.isDirectory && !it.isGithub }.distinctBy { it.uri }.take(8)
+    }
+
+    LaunchedEffect(trimmedQuery, selectedFilter, folderSearchRoots) {
+        if (trimmedQuery.length < 2 || selectedFilter == HomeFilter.GitHub || folderSearchRoots.isEmpty()) {
+            folderResults = emptyList()
+            folderSearching = false
+            return@LaunchedEffect
+        }
+        folderSearching = true
+        delay(300)
+        val query = trimmedQuery
+        val filter = selectedFilter
+        folderResults = try {
+            withContext(Dispatchers.IO) {
+                val hits = mutableListOf<HomeFolderHit>()
+                for (root in folderSearchRoots) {
+                    if (hits.size >= 80) break
+                    val tree = Uri.parse(root.uri)
+                    try {
+                        val start = fileRepo.rootDocumentUri(tree)
+                        val found = fileRepo.searchRecursive(tree, start, query, maxResults = 40)
+                        for (node in found) {
+                            val ext = node.name.substringAfterLast('.', "").lowercase()
+                            val matches = when (filter) {
+                                HomeFilter.All, HomeFilter.Favorites, HomeFilter.GitHub -> true
+                                HomeFilter.Markdown -> !node.isDirectory && (ext == "md" || ext == "markdown")
+                                HomeFilter.Scripts -> !node.isDirectory && ext in homeScriptExtensions
+                                HomeFilter.Folders -> node.isDirectory
+                            }
+                            if (matches) {
+                                hits.add(HomeFolderHit(node, root.name))
+                                if (hits.size >= 80) break
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
+                }
+                hits.distinctBy { it.node.uri }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        folderSearching = false
     }
 
     // Resolve legacy "Folder" entries once in the background instead of querying
@@ -322,7 +380,11 @@ fun HomeScreen(
                 )
             }
 
-            if (filtered.isEmpty()) {
+            val shownFolderResults = remember(folderResults, filtered) {
+                val existing = filtered.map { it.uri }.toSet()
+                folderResults.filterNot { it.node.uri in existing }
+            }
+            if (filtered.isEmpty() && shownFolderResults.isEmpty() && !folderSearching) {
                 val emptyText = when {
                     sourceList.isEmpty() && trimmedQuery.isEmpty() && selectedFilter == HomeFilter.Favorites ->
                         stringResource(R.string.no_favorites)
@@ -388,6 +450,65 @@ fun HomeScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                    if (folderSearching || shownFolderResults.isNotEmpty()) {
+                        item(key = "folder_search_header") {
+                            Text(
+                                stringResource(
+                                    if (folderSearching && shownFolderResults.isEmpty()) R.string.search_folders_loading
+                                    else R.string.in_folders
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
+                            )
+                        }
+                    }
+                    items(shownFolderResults, key = { "folder_${it.node.uri}" }) { hit ->
+                        val rf = RecentFile(hit.node.uri, hit.node.name, hit.node.isDirectory)
+                        Card(
+                            modifier = Modifier.fillMaxWidth().combinedClickable(
+                                onClick = { onOpenItem(rf) },
+                                onLongClick = { toggleFavorite(rf) }
+                            ),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FileTypeIcon(
+                                    name = hit.node.name,
+                                    isDirectory = hit.node.isDirectory,
+                                    modifier = Modifier.padding(end = 12.dp)
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        hit.node.name,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        hit.folderName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (favoriteUris.contains(rf.uri)) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_star),
+                                        contentDescription = stringResource(R.string.favorites),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
                         }
@@ -493,6 +614,8 @@ fun HomeScreen(
         )
     }
 }
+
+private data class HomeFolderHit(val node: FileNode, val folderName: String)
 
 private val homeScriptExtensions = setOf(
     "sh", "bash", "zsh", "ksh", "fish", "bat", "cmd", "ps1", "py", "js", "ts"

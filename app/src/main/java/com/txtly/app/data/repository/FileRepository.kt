@@ -11,6 +11,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+data class TextFile(
+    val text: String,
+    val charset: java.nio.charset.Charset,
+    val bom: ByteArray? = null
+)
+
 class FileRepository(private val context: Context = TxtlyApplication.instance) {
 
     private val resolver: ContentResolver = context.contentResolver
@@ -106,47 +112,93 @@ class FileRepository(private val context: Context = TxtlyApplication.instance) {
         results.sortedWith(compareBy<FileNode> { !it.isDirectory }.thenBy { it.name.lowercase() })
     }
 
-    suspend fun readText(uri: Uri, maxBytes: Long = 50L * 1024 * 1024): String = withContext(Dispatchers.IO) {
-        try {
-            resolver.openInputStream(uri)?.use { input -> readStream(input, maxBytes) }
-                ?: throw java.io.FileNotFoundException(uri.toString())
-        } catch (e: Exception) {
-            val file = StorageAccess.resolveFile(context, uri)
-            if (file != null && StorageAccess.hasAccess(context) && file.isFile) {
-                file.inputStream().use { input -> readStream(input, maxBytes) }
-            } else {
-                throw e
-            }
-        }
-    }
+    suspend fun readText(uri: Uri, maxBytes: Long = 50L * 1024 * 1024): String =
+        readTextFile(uri, maxBytes).text
 
-    private fun readStream(input: java.io.InputStream, maxBytes: Long): String {
-        val sb = StringBuilder()
-        val reader = input.bufferedReader(Charsets.UTF_8)
-        val buffer = CharArray(8192)
+    suspend fun readTextFile(uri: Uri, maxBytes: Long = 50L * 1024 * 1024): TextFile =
+        withContext(Dispatchers.IO) {
+            val bytes = try {
+                resolver.openInputStream(uri)?.use { it.readLimited(maxBytes) }
+                    ?: throw java.io.FileNotFoundException(uri.toString())
+            } catch (e: Exception) {
+                val file = StorageAccess.resolveFile(context, uri)
+                if (file != null && StorageAccess.hasAccess(context) && file.isFile) {
+                    file.inputStream().use { it.readLimited(maxBytes) }
+                } else {
+                    throw e
+                }
+            }
+            decodeText(bytes)
+        }
+
+    private fun java.io.InputStream.readLimited(maxBytes: Long): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
         var total = 0L
-        var read: Int
-        while (reader.read(buffer).also { read = it } != -1) {
-            if (total + read > maxBytes) {
-                sb.append(buffer, 0, (maxBytes - total).toInt().coerceAtLeast(0))
-                break
-            }
-            sb.append(buffer, 0, read)
+        while (true) {
+            val read = read(buffer)
+            if (read == -1) break
+            val take = minOf(read.toLong(), (maxBytes - total).coerceAtLeast(0)).toInt()
+            if (take > 0) out.write(buffer, 0, take)
             total += read
+            if (total >= maxBytes) break
         }
-        return sb.toString()
+        return out.toByteArray()
     }
 
-    suspend fun writeText(uri: Uri, content: String) = withContext(Dispatchers.IO) {
+    private fun decodeText(bytes: ByteArray): TextFile {
+        fun starts(vararg prefix: Int): Boolean = bytes.size >= prefix.size &&
+            prefix.indices.all { (bytes[it].toInt() and 0xFF) == prefix[it] }
+        return when {
+            starts(0xEF, 0xBB, 0xBF) -> TextFile(
+                String(bytes, 3, bytes.size - 3, Charsets.UTF_8),
+                Charsets.UTF_8,
+                byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+            )
+            starts(0xFF, 0xFE) -> TextFile(
+                String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE),
+                Charsets.UTF_16LE,
+                byteArrayOf(0xFF.toByte(), 0xFE.toByte())
+            )
+            starts(0xFE, 0xFF) -> TextFile(
+                String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE),
+                Charsets.UTF_16BE,
+                byteArrayOf(0xFE.toByte(), 0xFF.toByte())
+            )
+            else -> {
+                val utf8 = try {
+                    val decoder = Charsets.UTF_8.newDecoder()
+                        .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+                } catch (_: Exception) {
+                    null
+                }
+                if (utf8 != null) TextFile(utf8, Charsets.UTF_8)
+                else {
+                    val cp1250 = runCatching { java.nio.charset.Charset.forName("windows-1250") }.getOrDefault(Charsets.ISO_8859_1)
+                    TextFile(String(bytes, cp1250), cp1250)
+                }
+            }
+        }
+    }
+
+    suspend fun writeText(
+        uri: Uri,
+        content: String,
+        charset: java.nio.charset.Charset = Charsets.UTF_8,
+        bom: ByteArray? = null
+    ) = withContext(Dispatchers.IO) {
+        val body = content.toByteArray(charset)
+        val payload = if (bom != null) bom + body else body
         try {
-            resolver.openOutputStream(uri, "wt")?.use { out ->
-                out.write(content.toByteArray(Charsets.UTF_8))
-            } ?: throw IllegalStateException("Cannot open output stream")
+            resolver.openOutputStream(uri, "wt")?.use { out -> out.write(payload) }
+                ?: throw IllegalStateException("Cannot open output stream")
         } catch (e: Exception) {
             // A read-only content grant can still be overridden by "All files access".
             val file = StorageAccess.resolveFile(context, uri)
             if (file != null && StorageAccess.hasAccess(context)) {
-                StorageAccess.writeText(file, content)
+                file.writeBytes(payload)
             } else {
                 throw e
             }

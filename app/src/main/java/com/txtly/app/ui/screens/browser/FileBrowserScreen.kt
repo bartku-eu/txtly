@@ -134,7 +134,18 @@ fun FileBrowserScreen(
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<FileNode>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var sortMode by remember { mutableStateOf(settingsRepo.folderSort) }
     val searchFocus = remember { FocusRequester() }
+
+    val sortedChildren = remember(children, sortMode) {
+        when (sortMode) {
+            "name_desc" -> children.sortedWith(compareBy<FileNode> { !it.isDirectory }.thenByDescending { it.name.lowercase() })
+            "newest" -> children.sortedWith(compareBy<FileNode> { !it.isDirectory }.thenByDescending { it.lastModified })
+            "oldest" -> children.sortedWith(compareBy<FileNode> { !it.isDirectory }.thenBy { it.lastModified })
+            else -> children.sortedWith(compareBy<FileNode> { !it.isDirectory }.thenBy { it.name.lowercase() })
+        }
+    }
 
     fun load() {
         loading = true
@@ -261,6 +272,33 @@ fun FileBrowserScreen(
                                 tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
+                        Box {
+                            IconButton(onClick = { showSortMenu = true }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_sort),
+                                    contentDescription = stringResource(R.string.sort_title),
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            AppDropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                listOf(
+                                    "name_asc" to R.string.sort_name_asc,
+                                    "name_desc" to R.string.sort_name_desc,
+                                    "newest" to R.string.sort_newest,
+                                    "oldest" to R.string.sort_oldest
+                                ).forEach { (key, label) ->
+                                    AppDropdownMenuItem(
+                                        label = stringResource(label),
+                                        iconRes = if (sortMode == key) R.drawable.ic_check else R.drawable.ic_sort,
+                                        onClick = {
+                                            sortMode = key
+                                            settingsRepo.folderSort = key
+                                            showSortMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 )
                 AnimatedVisibility(
@@ -325,7 +363,7 @@ fun FileBrowserScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(children, key = { it.uri }) { node ->
+                    items(sortedChildren, key = { it.uri }) { node ->
                         SwipeableItem(
                             onSwipeRight = { toggleFavorite(node) },
                             modifier = Modifier.fillMaxWidth()
