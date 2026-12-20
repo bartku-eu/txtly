@@ -23,6 +23,7 @@ import android.text.style.ImageSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.txtly.app.R
@@ -57,6 +58,36 @@ object ExportUtils {
 
     private fun escapeAttr(s: String): String =
         escapeHtml(s).replace("\"", "&quot;")
+
+    private fun highlightCodeHtml(code: String, language: String): String {
+        if (language.isBlank()) return escapeHtml(code)
+        val annotated = SyntaxHighlighter.highlight(code, language, false)
+        val text = annotated.text
+        val spans = annotated.spanStyles
+            .filter { it.start < it.end }
+            .sortedBy { it.start }
+        if (spans.isEmpty()) return escapeHtml(text)
+        val sb = StringBuilder()
+        var pos = 0
+        for (span in spans) {
+            val start = span.start.coerceIn(0, text.length)
+            val end = span.end.coerceIn(0, text.length)
+            if (start < pos) continue
+            if (start > pos) sb.append(escapeHtml(text.substring(pos, start)))
+            val piece = text.substring(start, end)
+            val color = span.item.color
+            if (color != androidx.compose.ui.graphics.Color.Unspecified) {
+                val hex = String.format("#%06X", 0xFFFFFF and color.toArgb())
+                sb.append("<span style='color:").append(hex).append("'>")
+                    .append(escapeHtml(piece)).append("</span>")
+            } else {
+                sb.append(escapeHtml(piece))
+            }
+            pos = end
+        }
+        if (pos < text.length) sb.append(escapeHtml(text.substring(pos)))
+        return sb.toString()
+    }
 
     private class HtmlRenderer(
         private val fixDiagrams: Boolean,
@@ -131,7 +162,9 @@ object ExportUtils {
                         sb.append("</ol>")
                     }
                     is MdBlock.CodeBlock -> {
-                        sb.append("<pre><code>").append(escapeHtml(b.text)).append("</code></pre>")
+                        sb.append("<pre><code>")
+                            .append(ExportUtils.highlightCodeHtml(b.text, b.language))
+                            .append("</code></pre>")
                         i++
                     }
                     is MdBlock.Task -> {
@@ -562,7 +595,8 @@ object ExportUtils {
             drawLayout(layout, leftMargin)
         }
 
-        private fun drawCodeBlock(code: String) {
+        private fun drawCodeBlock(code: String, language: String = "") {
+            val highlighted = if (language.isBlank()) null else SyntaxHighlighter.highlight(code, language, false)
             if (fixDiagrams) {
                 val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.BLACK
@@ -577,10 +611,18 @@ object ExportUtils {
                 }
                 val fm = paint.fontMetrics
                 val lineHeight = (fm.descent - fm.ascent) + 2f
+                var lineOffset = 0
                 lines.forEach { line ->
                     ensureSpace(lineHeight)
-                    val c = canvas ?: return
-                    c.drawText(line, margin, y - fm.ascent, paint)
+                    val c = canvas
+                    if (c != null) {
+                        if (highlighted == null) {
+                            c.drawText(line, margin, y - fm.ascent, paint)
+                        } else {
+                            drawColoredLine(c, paint, highlighted, line, lineOffset, margin, y - fm.ascent)
+                        }
+                    }
+                    lineOffset += line.length + 1
                     y += lineHeight
                 }
                 y += 6f
@@ -592,11 +634,62 @@ object ExportUtils {
                 val span = SpannableString(code)
                 if (code.isNotEmpty()) {
                     span.setSpan(TypefaceSpan("monospace"), 0, code.length, SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    if (highlighted != null) {
+                        highlighted.spanStyles.forEach { range ->
+                            val color = range.item.color
+                            if (color != androidx.compose.ui.graphics.Color.Unspecified) {
+                                span.setSpan(
+                                    ForegroundColorSpan(color.toArgb()),
+                                    range.start.coerceIn(0, code.length),
+                                    range.end.coerceIn(0, code.length),
+                                    SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE
+                                )
+                            }
+                        }
+                    }
                 }
                 val layout = layoutFor(span, paint, contentWidth.toInt())
                 drawLayout(layout, margin)
                 y += 6f
             }
+        }
+
+        private fun drawColoredLine(
+            canvas: Canvas,
+            paint: TextPaint,
+            highlighted: androidx.compose.ui.text.AnnotatedString,
+            line: String,
+            lineOffset: Int,
+            x: Float,
+            baseline: Float
+        ) {
+            if (line.isEmpty()) return
+            var xPos = x
+            var i = 0
+            val n = line.length
+            while (i < n) {
+                val global = lineOffset + i
+                val span = highlighted.spanStyles.firstOrNull { global >= it.start && global < it.end }
+                val colorInt = span?.item?.color?.let { c ->
+                    if (c == androidx.compose.ui.graphics.Color.Unspecified) null else c.toArgb()
+                } ?: Color.BLACK
+                paint.color = colorInt
+                var j = i + 1
+                while (j < n) {
+                    val g = lineOffset + j
+                    val next = highlighted.spanStyles.firstOrNull { g >= it.start && g < it.end }
+                    val nextColor = next?.item?.color?.let { c ->
+                        if (c == androidx.compose.ui.graphics.Color.Unspecified) null else c.toArgb()
+                    } ?: Color.BLACK
+                    if (nextColor != colorInt) break
+                    j++
+                }
+                val segment = line.substring(i, j)
+                canvas.drawText(segment, xPos, baseline, paint)
+                xPos += paint.measureText(segment)
+                i = j
+            }
+            paint.color = Color.BLACK
         }
 
         fun render(markdown: String): PdfDocument {
@@ -689,7 +782,7 @@ object ExportUtils {
                     }
                     is MdBlock.CodeBlock -> {
                         y += 4f
-                        drawCodeBlock(block.text)
+                        drawCodeBlock(block.text, block.language)
                         first = false
                     }
                     is MdBlock.MathBlock -> {

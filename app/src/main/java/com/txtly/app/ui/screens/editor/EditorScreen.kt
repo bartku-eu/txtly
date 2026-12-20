@@ -328,7 +328,9 @@ fun EditorScreen(
             currentCharset = textFile.charset
             currentBom = textFile.bom
             loadedDiskText = textFile.text
-            textFieldValue = TextFieldValue(textFile.text)
+            val sessionCursor = if (initialUntitled) null else EditorSession.cursor(currentUri)
+            val restoredSelection = TextRange((sessionCursor ?: 0).coerceIn(0, textFile.text.length))
+            textFieldValue = TextFieldValue(textFile.text, restoredSelection)
             originalText = textFile.text
             val meta = githubMeta
             if (meta != null) {
@@ -618,6 +620,12 @@ fun EditorScreen(
 
     val hasUnsavedChanges = originalText != null && textFieldValue.text != originalText
     val currentDraftKey = if (isUntitled) "__new__" else currentUri
+
+    LaunchedEffect(textFieldValue.selection, currentUri, isUntitled, loading) {
+        if (!isUntitled && !loading && currentUri.isNotBlank()) {
+            EditorSession.saveCursor(currentUri, textFieldValue.selection.end.coerceIn(0, textFieldValue.text.length))
+        }
+    }
 
     LaunchedEffect(textFieldValue.text, currentDraftKey, loading, error, showRestoreDraftDialog) {
         if (loading || error != null || showRestoreDraftDialog) return@LaunchedEffect
