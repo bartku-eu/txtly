@@ -91,6 +91,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var renderMath by remember { mutableStateOf(repo.renderMath) }
     var language by remember { mutableStateOf(repo.language) }
     var expandedSetting by remember { mutableStateOf<String?>(null) }
+    var toolbarMode by remember { mutableStateOf(repo.editorToolbarMode) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var hasAccess by remember { mutableStateOf(StorageAccess.hasAccess(context)) }
@@ -236,6 +237,35 @@ fun SettingsScreen(onBack: () -> Unit) {
                         }
                     )
                 }
+            }
+            Text(stringResource(R.string.editor_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            val toolbarOptions = listOf(
+                "scroll" to stringResource(R.string.toolbar_scrollable),
+                "two_rows" to stringResource(R.string.toolbar_two_rows)
+            )
+            val currentToolbarLabel = toolbarOptions.firstOrNull { it.first == toolbarMode }?.second
+                ?: stringResource(R.string.toolbar_scrollable)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                tonalElevation = 1.dp
+            ) {
+                ExpandableSettingRow(
+                    title = currentToolbarLabel,
+                    subtitle = stringResource(R.string.formatting_bar),
+                    expanded = expandedSetting == "toolbar",
+                    onToggle = {
+                        expandedSetting = if (expandedSetting == "toolbar") null else "toolbar"
+                    },
+                    options = toolbarOptions,
+                    selectedKey = toolbarMode,
+                    onSelect = { mode ->
+                        toolbarMode = mode
+                        repo.editorToolbarMode = mode
+                        expandedSetting = null
+                    }
+                )
             }
             Text(stringResource(R.string.reader), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Surface(

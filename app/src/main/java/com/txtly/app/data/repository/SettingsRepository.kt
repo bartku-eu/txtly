@@ -62,6 +62,10 @@ class SettingsRepository(context: Context = TxtlyApplication.instance) {
         get() = prefs.getString("folder_sort", "name_asc") ?: "name_asc"
         set(value) { prefs.edit().putString("folder_sort", value).apply() }
 
+    var editorToolbarMode: String
+        get() = prefs.getString("editor_toolbar_mode", "scroll") ?: "scroll"
+        set(value) { prefs.edit().putString("editor_toolbar_mode", value).apply() }
+
     var allFilesPromptShown: Boolean
         get() = prefs.getBoolean("all_files_prompt_shown", false)
         set(value) { prefs.edit().putBoolean("all_files_prompt_shown", value).apply() }

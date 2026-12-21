@@ -97,6 +97,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -134,6 +135,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.ceil
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -212,6 +214,9 @@ fun EditorScreen(
     val draftKey = if (newDocument && fileUri.isBlank()) "__new__" else currentUri
     val initialUntitled = remember { newDocument && fileUri.isBlank() }
     val isUntitled = newDocument && currentUri.isBlank()
+    val isMarkdownFile = extension == "md" || extension == "markdown"
+    val isPlainTextFile = extension.isEmpty() || extension == "txt" || extension == "log"
+    var toolbarTwoRows by remember { mutableStateOf(settingsRepo.editorToolbarMode == "two_rows") }
     val editorFocusRequester = remember { FocusRequester() }
     val renameFocusRequester = remember { FocusRequester() }
 
@@ -473,12 +478,127 @@ fun EditorScreen(
     }
 
     fun wrapSelection(prefix: String, suffix: String) {
+        val text = textFieldValue.text
         val sel = textFieldValue.selection
-        val start = sel.start.coerceIn(0, textFieldValue.text.length)
-        val end = sel.end.coerceIn(0, textFieldValue.text.length)
-        val selected = textFieldValue.text.substring(start, end).ifEmpty { "text" }
-        val newText = textFieldValue.text.substring(0, start) + prefix + selected + suffix + textFieldValue.text.substring(end)
-        textFieldValue = TextFieldValue(newText)
+        val start = minOf(sel.start, sel.end).coerceIn(0, text.length)
+        val end = maxOf(sel.start, sel.end).coerceIn(0, text.length)
+        if (start == end) {
+            val newText = text.substring(0, start) + prefix + suffix + text.substring(end)
+            textFieldValue = TextFieldValue(newText, TextRange(start + prefix.length))
+        } else {
+            val selected = text.substring(start, end)
+            val newText = text.substring(0, start) + prefix + selected + suffix + text.substring(end)
+            textFieldValue = TextFieldValue(
+                newText,
+                TextRange(start + prefix.length, start + prefix.length + selected.length)
+            )
+        }
+    }
+
+    fun insertLink() {
+        val text = textFieldValue.text
+        val sel = textFieldValue.selection
+        val start = minOf(sel.start, sel.end).coerceIn(0, text.length)
+        val end = maxOf(sel.start, sel.end).coerceIn(0, text.length)
+        val label = text.substring(start, end).ifEmpty { "text" }
+        val inserted = "[$label](url)"
+        val newText = text.substring(0, start) + inserted + text.substring(end)
+        val urlStart = start + label.length + 3
+        textFieldValue = TextFieldValue(newText, TextRange(urlStart, urlStart + 3))
+    }
+
+    fun applyLineTransform(transform: (MutableList<String>) -> Unit) {
+        val text = textFieldValue.text
+        val sel = textFieldValue.selection
+        val start = minOf(sel.start, sel.end).coerceIn(0, text.length)
+        val end = maxOf(sel.start, sel.end).coerceIn(0, text.length)
+        val blockStart = if (start == 0) 0 else text.lastIndexOf('\n', start - 1).let { if (it < 0) 0 else it + 1 }
+        val blockEnd = if (end == text.length) text.length else {
+            val nl = text.indexOf('\n', end)
+            if (nl < 0) text.length else nl
+        }
+        val lines = text.substring(blockStart, blockEnd).split('\n').toMutableList()
+        transform(lines)
+        val newBlock = lines.joinToString("\n")
+        val newText = text.substring(0, blockStart) + newBlock + text.substring(blockEnd)
+        textFieldValue = TextFieldValue(newText, TextRange(blockStart, (blockStart + newBlock.length).coerceAtMost(newText.length)))
+    }
+
+    fun toggleHeading() = applyLineTransform { lines ->
+        val nonEmpty = lines.filter { it.isNotBlank() }
+        val levels = nonEmpty.mapNotNull { line ->
+            Regex("^\\s*(#{1,6})\\s+").find(line)?.groupValues?.get(1)?.length
+        }
+        val maxLevel = levels.maxOrNull() ?: 0
+        val target = when {
+            maxLevel == 0 -> 1
+            maxLevel < 3 -> maxLevel + 1
+            else -> 0
+        }
+        for (i in lines.indices) {
+            val line = lines[i]
+            if (line.isBlank()) continue
+            val indent = line.takeWhile { it == ' ' || it == '\t' }
+            val body = line.removePrefix(indent).replaceFirst(Regex("^#{1,6}\\s+"), "")
+            lines[i] = if (target == 0) indent + body else indent + "#".repeat(target) + " " + body
+        }
+    }
+
+    fun toggleBulletList() = applyLineTransform { lines ->
+        val nonEmpty = lines.filter { it.isNotBlank() }
+        val allHave = nonEmpty.isNotEmpty() && nonEmpty.all {
+            it.removePrefix(it.takeWhile { ch -> ch == ' ' || ch == '\t' }).startsWith("- ")
+        }
+        for (i in lines.indices) {
+            val line = lines[i]
+            if (line.isBlank()) continue
+            val indent = line.takeWhile { it == ' ' || it == '\t' }
+            val body = line.removePrefix(indent).let { if (it.startsWith("- ")) it.drop(2) else it }
+            lines[i] = if (allHave) indent + body else indent + "- " + body
+        }
+    }
+
+    fun toggleNumberedList() = applyLineTransform { lines ->
+        val regex = Regex("^\\d+\\.\\s+")
+        val nonEmpty = lines.filter { it.isNotBlank() }
+        val allHave = nonEmpty.isNotEmpty() && nonEmpty.all {
+            regex.containsMatchIn(it.removePrefix(it.takeWhile { ch -> ch == ' ' || ch == '\t' }))
+        }
+        var counter = 1
+        for (i in lines.indices) {
+            val line = lines[i]
+            if (line.isBlank()) continue
+            val indent = line.takeWhile { it == ' ' || it == '\t' }
+            val body = line.removePrefix(indent).replaceFirst(regex, "")
+            lines[i] = if (allHave) indent + body else indent + "${counter++}. " + body
+        }
+    }
+
+    fun toggleQuote() = applyLineTransform { lines ->
+        val nonEmpty = lines.filter { it.isNotBlank() }
+        val allHave = nonEmpty.isNotEmpty() && nonEmpty.all {
+            it.removePrefix(it.takeWhile { ch -> ch == ' ' || ch == '\t' }).startsWith("> ")
+        }
+        for (i in lines.indices) {
+            val line = lines[i]
+            if (line.isBlank()) continue
+            val indent = line.takeWhile { it == ' ' || it == '\t' }
+            val body = line.removePrefix(indent).let { if (it.startsWith("> ")) it.drop(2) else it }
+            lines[i] = if (allHave) indent + body else indent + "> " + body
+        }
+    }
+
+    fun insertCodeBlock() {
+        val text = textFieldValue.text
+        val sel = textFieldValue.selection
+        val start = minOf(sel.start, sel.end).coerceIn(0, text.length)
+        val end = maxOf(sel.start, sel.end).coerceIn(0, text.length)
+        val selected = text.substring(start, end)
+        val block = "```\n$selected\n```"
+        val newText = text.substring(0, start) + block + text.substring(end)
+        val contentStart = start + 4
+        val contentEnd = contentStart + selected.length
+        textFieldValue = TextFieldValue(newText, TextRange(contentStart, contentEnd))
     }
 
     fun currentBaseName(): String =
@@ -662,6 +782,16 @@ fun EditorScreen(
     }
 
     val useDarkSyntax = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val formattingBarAvailable = isMarkdownFile || isPlainTextFile
+    val clearanceDp = when {
+        !formattingBarAvailable -> 0.dp
+        isMarkdownFile && toolbarTwoRows -> 112.dp
+        else -> 60.dp
+    }
+    val density = LocalDensity.current
+    val lineHeightPx = with(density) { (AppearanceManager.fontSize.value * 1.45f).sp.toPx() }
+    val topInsetLines = if (!formattingBarAvailable || lineHeightPx <= 0f) 0
+        else ceil(with(density) { clearanceDp.toPx() } / lineHeightPx).toInt().coerceAtLeast(2)
 
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -850,124 +980,58 @@ fun EditorScreen(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(bottom = 12.dp).focusRequester(editorFocusRequester),
                         textStyle = CodeTextStyle.merge(TextStyle(color = MaterialTheme.colorScheme.onSurface)),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        visualTransformation = HighlightTransformation(extension, if (showFind) findQuery else "", currentMatch, if (showFind) matches else emptyList(), topInsetLines = 3, darkTheme = useDarkSyntax)
+                        visualTransformation = HighlightTransformation(extension, if (showFind) findQuery else "", currentMatch, if (showFind) matches else emptyList(), topInsetLines = topInsetLines, darkTheme = useDarkSyntax)
                     )
-                    val barVisible = remember { MutableTransitionState(false).apply { targetState = true } }
-                    EditorAnimatedVisibility(
-                        visibleState = barVisible,
-                        enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.96f),
-                        exit = fadeOut(tween(100)) + scaleOut(tween(100)),
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(horizontal = 12.dp)
-                            .padding(top = 8.dp)
-                            .zIndex(2f)
-                    ) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(26.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
-                        tonalElevation = 0.dp,
-                        shadowElevation = 8.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                CompactIconButton(R.drawable.ic_cut, stringResource(R.string.cut)) {
+                    if (formattingBarAvailable) {
+                        EditorFormattingBar(
+                            markdown = isMarkdownFile,
+                            twoRows = toolbarTwoRows,
+                            onToggleRows = {
+                                toolbarTwoRows = !toolbarTwoRows
+                                settingsRepo.editorToolbarMode = if (toolbarTwoRows) "two_rows" else "scroll"
+                            },
+                            canCutCopy = textFieldValue.selection.start != textFieldValue.selection.end,
+                            onCut = {
+                                val sel = textFieldValue.selection
+                                val start = minOf(sel.start, sel.end).coerceIn(0, textFieldValue.text.length)
+                                val end = maxOf(sel.start, sel.end).coerceIn(0, textFieldValue.text.length)
+                                if (start != end) {
+                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(textFieldValue.text.substring(start, end)))
+                                    textFieldValue = TextFieldValue(textFieldValue.text.removeRange(start, end), TextRange(start))
+                                }
+                            },
+                            onCopy = {
+                                val sel = textFieldValue.selection
+                                val start = minOf(sel.start, sel.end).coerceIn(0, textFieldValue.text.length)
+                                val end = maxOf(sel.start, sel.end).coerceIn(0, textFieldValue.text.length)
+                                if (start != end) clipboard.setText(androidx.compose.ui.text.AnnotatedString(textFieldValue.text.substring(start, end)))
+                            },
+                            onPaste = {
+                                val clip = clipboard.getText()
+                                if (clip != null) {
                                     val sel = textFieldValue.selection
-                                    val start = sel.start.coerceIn(0, textFieldValue.text.length)
-                                    val end = sel.end.coerceIn(0, textFieldValue.text.length)
-                                    if (start != end) {
-                                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(textFieldValue.text.substring(start, end)))
-                                        textFieldValue = TextFieldValue(textFieldValue.text.removeRange(start, end), TextRange(start))
-                                    }
+                                    val start = minOf(sel.start, sel.end).coerceIn(0, textFieldValue.text.length)
+                                    val end = maxOf(sel.start, sel.end).coerceIn(0, textFieldValue.text.length)
+                                    val newText = textFieldValue.text.substring(0, start) + clip.text + textFieldValue.text.substring(end)
+                                    textFieldValue = TextFieldValue(newText, TextRange(start + clip.text.length))
                                 }
-                                CompactIconButton(R.drawable.ic_copy, stringResource(R.string.copy)) {
-                                    val sel = textFieldValue.selection
-                                    val start = sel.start.coerceIn(0, textFieldValue.text.length)
-                                    val end = sel.end.coerceIn(0, textFieldValue.text.length)
-                                    if (start != end) clipboard.setText(androidx.compose.ui.text.AnnotatedString(textFieldValue.text.substring(start, end)))
-                                }
-                                CompactIconButton(R.drawable.ic_paste, stringResource(R.string.paste)) {
-                                    val clip = clipboard.getText()
-                                    if (clip != null) {
-                                        val sel = textFieldValue.selection
-                                        val start = sel.start.coerceIn(0, textFieldValue.text.length)
-                                        val end = sel.end.coerceIn(0, textFieldValue.text.length)
-                                        val newText = textFieldValue.text.substring(0, start) + clip.text + textFieldValue.text.substring(end)
-                                        textFieldValue = TextFieldValue(newText, TextRange(start + clip.text.length))
-                                    }
-                                }
-                                VerticalDivider()
-                                PillButton("B", false, onClick = { wrapSelection("**", "**") }) { Text("B", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.sp) }
-                                VerticalDivider()
-                                PillButton("I", false, onClick = { wrapSelection("*", "*") }) { Text("I", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 16.sp) }
-                                VerticalDivider()
-                                PillButton("U", false, onClick = { wrapSelection("<u>", "</u>") }) { Text("U", fontSize = 16.sp) }
-                                VerticalDivider()
-                                PillButton("Color", showColorRow, onClick = { showColorRow = !showColorRow; if (showColorRow) showSizeRow = false }) {
-                                    Text("🎨", fontSize = 16.sp)
-                                }
-                                PillButton("Size", showSizeRow, onClick = { showSizeRow = !showSizeRow; if (showSizeRow) showColorRow = false }) {
-                                    Text("Tt", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                    }
-                    EditorAnimatedVisibility(
-                        visible = showColorRow,
-                        enter = fadeIn(tween(120)) + scaleIn(tween(120), initialScale = 0.9f),
-                        exit = fadeOut(tween(100)) + scaleOut(tween(100))
-                    ) {
-                        androidx.compose.material3.Surface(
-                            modifier = Modifier.align(Alignment.TopEnd).wrapContentWidth().padding(top = 66.dp, end = 16.dp).zIndex(2f),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 2.dp,
-                            shadowElevation = 6.dp
-                        ) {
-                            Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("#E53935", "#43A047", "#1E88E5", "#FB8C00", "#8E24AA", "#212121").forEach { hex ->
-                                    Box(Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(hex))).clickable {
-                                        wrapSelection("<span style=\"color: $hex;\">", "</span>")
-                                        showColorRow = false
-                                    })
-                                }
-                            }
-                        }
-                    }
-                    EditorAnimatedVisibility(
-                        visible = showSizeRow,
-                        enter = fadeIn(tween(120)) + scaleIn(tween(120), initialScale = 0.9f),
-                        exit = fadeOut(tween(100)) + scaleOut(tween(100))
-                    ) {
-                        androidx.compose.material3.Surface(
-                            modifier = Modifier.align(Alignment.TopEnd).width(220.dp).padding(top = 66.dp, end = 16.dp).zIndex(2f),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 2.dp,
-                            shadowElevation = 6.dp
-                        ) {
-                            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                                listOf(10, 14, 18, 22, 26).forEach { size ->
-                                    Row(
-                                        Modifier.fillMaxWidth().clickable {
-                                            wrapSelection("<span style=\"font-size: ${size}px;\">", "</span>")
-                                            showSizeRow = false
-                                        }.padding(vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("${size}px", fontSize = size.sp)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(stringResource(R.string.example), fontSize = size.sp)
-                                    }
-                                }
-                            }
-                        }
+                            },
+                            onBold = { wrapSelection("**", "**") },
+                            onItalic = { wrapSelection("*", "*") },
+                            onHeading = { toggleHeading() },
+                            onBulletList = { toggleBulletList() },
+                            onNumberedList = { toggleNumberedList() },
+                            onInlineCode = { wrapSelection("`", "`") },
+                            onLink = { insertLink() },
+                            onStrike = { wrapSelection("~~", "~~") },
+                            onQuote = { toggleQuote() },
+                            onCodeBlock = { insertCodeBlock() },
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(horizontal = 8.dp)
+                                .padding(top = 8.dp)
+                                .zIndex(2f)
+                        )
                     }
                 }
             }

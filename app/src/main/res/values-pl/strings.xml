@@ -227,4 +227,20 @@
     <string name="sort_oldest">Najstarsze</string>
     <string name="in_folders">W folderach</string>
     <string name="search_folders_loading">Szukam w folderach…</string>
+    <string name="editor_section">Edytor</string>
+    <string name="formatting_bar">Pasek formatowania</string>
+    <string name="toolbar_scrollable">Przewijany</string>
+    <string name="toolbar_two_rows">Dwa wiersze</string>
+    <string name="fmt_bold">Pogrubienie</string>
+    <string name="fmt_italic">Kursywa</string>
+    <string name="fmt_heading">Nagłówek</string>
+    <string name="fmt_bullet_list">Lista punktowana</string>
+    <string name="fmt_numbered_list">Lista numerowana</string>
+    <string name="fmt_inline_code">Kod inline</string>
+    <string name="fmt_link">Link</string>
+    <string name="fmt_strike">Przekreślenie</string>
+    <string name="fmt_quote">Cytat</string>
+    <string name="fmt_code_block">Blok kodu</string>
+    <string name="fmt_expand_rows">Rozwiń do dwóch wierszy</string>
+    <string name="fmt_collapse_rows">Zwiń do jednego wiersza</string>
 </resources>
