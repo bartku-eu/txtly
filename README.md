@@ -1,63 +1,88 @@
-# Txtly
+<p align="center">
+  <img src="Txtly-icon-logo.png" width="128" alt="Txtly" />
+</p>
 
-**RC · Build 261221001**
+<h1 align="center">Txtly</h1>
 
-A lightweight text and source code editor for Android, built with Kotlin and Jetpack Compose.
+<p align="center">
+  <strong>PL:</strong> Lekki edytor tekstu i kodu dla Androida — pliki lokalne i foldery, podgląd Markdown z LaTeX, szybkie formatowanie, eksport PDF/HTML i repozytoria GitHub.<br />
+  <strong>EN:</strong> A lightweight text and source-code editor for Android — local files and folders, Markdown preview with LaTeX, quick formatting, PDF/HTML export and GitHub repositories.
+</p>
 
-> **Release Candidate (RC)** — all planned features are complete and Txtly is in final stabilization and testing before RTM. Please report issues through the repository issue tracker.
+<p align="center">
+  Status: <strong>RC</strong> (Release Candidate) · Build <strong>261221001</strong> · Android 8.0+
+</p>
 
-## Usage
-- Open text files or folders from the Home screen, or open files from other apps with “Open with” / “Edit”.
-- Edit and save with the built-in editor, formatting bar, search/replace and Markdown preview.
-- Export Markdown documents to PDF or HTML.
-- Connect a GitHub Personal Access Token to browse public and private repositories.
+## Zrzuty ekranu / Screenshots
 
-## Features
-- Recent files and folders
-- Open text files from other apps (“Open with” / “Edit”) straight in the editor
-- Open file / folder through Android Storage Access Framework
-- Folder tree navigation and sidebar
-- Create, rename, move and delete files and folders
-- Save, Save as (copy) and unsaved-changes prompt for every file
-- Optional “All files access” to save over files opened from other apps
-- Markdown preview with syntax highlighting
-- Diagram-friendly code blocks (fixed-width box drawing, horizontal scroll)
-- Offline LaTeX math rendering in the Markdown preview
-- Quick text formatting (bold, italic, underline, color, size)
-- Search and replace
-- Light and dark themes with blue Material 3 palette
-- Polish and English localization
-- Export to PDF and HTML
-- Open public and private GitHub repositories with a Personal Access Token
-- GitHub files and folders in recents, favorites and the GitHub filter
+Zrzuty wygenerowane z rzeczywistego interfejsu Compose przez Robolectric + Roborazzi (411 × 891 dp, xxhdpi, język polski). Sposób generowania: [docs/screenshots/README.md](docs/screenshots/README.md).
 
-## Requirements
-- Android 8.0+ (minSdk 26)
-- Android SDK 37 for building
-- JDK 21
-- Gradle 9.7.1 (wrapper included)
+| Start — jasny / light | Start — ciemny / dark |
+| :---: | :---: |
+| <img src="docs/screenshots/home-light.png" width="250" alt="Ekran startowy Txtly — jasny"> | <img src="docs/screenshots/home-dark.png" width="250" alt="Ekran startowy Txtly — ciemny"> |
 
-## Build
-Use the build script so every build gets a new Build ID:
+| Edytor — jasny / light | Edytor — ciemny / dark |
+| :---: | :---: |
+| <img src="docs/screenshots/editor-light.png" width="250" alt="Edytor Txtly — jasny"> | <img src="docs/screenshots/editor-dark.png" width="250" alt="Edytor Txtly — ciemny"> |
+
+| Ustawienia / Settings | |
+| :---: | :---: |
+| <img src="docs/screenshots/settings-light.png" width="250" alt="Ustawienia Txtly"> | Zrzuty nie weryfikują systemowych pasków, klawiatury, TalkBack ani ruchu sieciowego GitHub. / Screenshots do not verify system bars, keyboard, TalkBack or live GitHub traffic. |
+
+## Funkcje / Features
+
+### Polski
+
+- **Pliki i foldery:** otwieranie plików i folderów przez Android Storage Access Framework, „Otwórz w” / „Edytuj” z innych aplikacji, drzewo folderów i pasek boczny, tworzenie, zmiana nazwy, przenoszenie i usuwanie.
+- **Edytor:** zapis, „Zapisz jako” (kopia) i pytanie o niezapisane zmiany, opcjonalny dostęp „Wszystkie pliki” do nadpisywania plików z innych aplikacji, wyszukiwanie i zamiana, formatowanie (pogrubienie, kursywa, podkreślenie, kolor, rozmiar).
+- **Markdown:** podgląd z kolorowaniem składni, bloki kodu przyjazne diagramom, offline'owe renderowanie LaTeX, eksport do PDF i HTML.
+- **GitHub:** publiczne i prywatne repozytoria z Personal Access Tokenem, przeglądanie plików i folderów, ostatnie, ulubione i filtr GitHub.
+- **Historia i wygoda:** ostatnie pliki i foldery, ulubione, wyszukiwanie, jasny/ciemny motyw z paletą Material 3, lokalizacja PL/EN.
+
+### English
+
+- **Files and folders:** open files and folders through the Android Storage Access Framework, “Open with” / “Edit” from other apps, folder tree and sidebar, create, rename, move and delete.
+- **Editor:** save, Save As (copy) and unsaved-changes prompt, optional “All files access” to overwrite files opened from other apps, search and replace, formatting (bold, italic, underline, colour, size), line numbers.
+- **Markdown:** syntax-highlighted preview, diagram-friendly code blocks, offline LaTeX rendering, PDF and HTML export.
+- **GitHub:** public and private repositories with a Personal Access Token, file/folder browsing, recents, favourites and a GitHub filter.
+- **History and comfort:** recent files and folders, favourites, search, light/dark theme with a Material 3 blue palette, PL/EN localization.
+
+## Technologia / Tech stack
+
+| Obszar / Area | Szczegóły / Details |
+| --- | --- |
+| Język / Language | Kotlin 2.4.21, Jetpack Compose (BOM 2026.08.00), Material 3 |
+| Android | `minSdk 26` (Android 8.0+), `targetSdk 36`, `compileSdk 37` |
+| Build | Gradle 9.7.1 wrapper, Android Gradle Plugin 9.3.1, JDK 21 |
+| Testy / Tests | JUnit 4, Robolectric 4.18.1, Roborazzi 1.81.0 (screenshot harness) |
+| Dane / Data | SharedPreferences, szyfrowany magazyn tokenu GitHub / encrypted GitHub token store |
+
+## Budowanie i testy / Build and tests
+
+Wskaż SDK Androida przez `ANDROID_HOME` lub niewersjonowany `local.properties` (`sdk.dir=/workspace/android-sdk`). / Point `ANDROID_HOME` or an untracked `local.properties` at the Android SDK.
+
 ```bash
-export ANDROID_HOME=/path/to/android-sdk
+export ANDROID_HOME=/workspace/android-sdk
 ./tools/build-debug.sh
+./gradlew :app:testDebugUnitTest
+./gradlew :app:testDebugUnitTest --tests com.txtly.app.ScreenScreenshotTest
 ```
-APK: `app/build/outputs/apk/debug/app-debug.apk`
 
-`build-state.json` is the source of truth for the Build ID and phase.
+**PL:** `tools/build-debug.sh` przydziela nowy Build ID i buduje APK debug do `app/build/outputs/apk/debug/app-debug.apk`. `build-state.json` jest źródłem prawdy dla Build ID i fazy. Testy screenshotowe zapisują PNG do `app/build/screenshots/`.
 
-## Versioning
-- Build ID format: `YYMMDDNNN`
-- Current build: `261221001`
-- Current phase: `RC`
-- Build state: `build-state.json`
-- Android `versionName`: `RC-261221001`
+**EN:** `tools/build-debug.sh` allocates a new Build ID and builds the debug APK at `app/build/outputs/apk/debug/app-debug.apk`. `build-state.json` is the source of truth for the Build ID and phase. Screenshot tests write PNG files to `app/build/screenshots/`.
 
-## Documentation
-- [Release lifecycle](docs/Release.md)
-- [GitHub workflow](docs/Github.md)
-- [Third-party licenses](THIRD_PARTY_LICENSES.md)
+## Ograniczenia / Limitations
 
-## Repository
-Private repository: `baciany/txtly`
+- **PL:** Wszystkie zaplanowane funkcje są ukończone, ale projekt jest w fazie RC — przed RTM wymaga końcowej stabilizacji i testów, w tym instalacji APK i weryfikacji na prawdziwym telefonie po stronie właściciela. Zrzuty JVM nie zastępują testów na urządzeniu. Dostęp „Wszystkie pliki” jest opcjonalny i wymaga zgody użytkownika.
+- **EN:** All planned features are complete, but the project is in RC — final stabilisation and testing, including APK installation and real-phone verification, remain owner-side before RTM. JVM screenshots do not replace device tests. “All files access” is optional and requires user consent.
+
+## Dokumentacja / Documentation
+
+[Project.md](Project.md) · [Release.md](Release.md) · [Structure.md](Structure.md) · [Github.md](Github.md) · [Design.md](Design.md) · [Environment.md](Environment.md) · [docs/screenshots/README.md](docs/screenshots/README.md) · [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
+
+## Licencja / License
+
+MIT — zobacz [LICENSE](LICENSE). / MIT — see [LICENSE](LICENSE). Biblioteki i czcionki zewnętrzne zachowują własne licencje / third-party libraries and fonts keep their own licenses ([THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).
+
+© 2026 Bartosz Kuźduba · [github.com/bartku-eu](https://github.com/bartku-eu)
