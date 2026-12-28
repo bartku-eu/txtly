@@ -362,7 +362,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                             scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.not_available_now)) }
                         }
                         AboutIcon(R.drawable.ic_github, stringResource(R.string.github)) {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/baciany")))
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/bartku-eu")))
                         }
                     }
                     Spacer(Modifier.height(16.dp))
