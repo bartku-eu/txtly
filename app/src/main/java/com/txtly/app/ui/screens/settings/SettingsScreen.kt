@@ -360,11 +360,23 @@ fun SettingsScreen(onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Image(
-                            painterResource(R.mipmap.ic_launcher),
-                            contentDescription = stringResource(R.string.app_name),
-                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp))
-                        )
+                        Box(
+                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painterResource(R.mipmap.ic_launcher_background),
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Image(
+                                painterResource(R.mipmap.ic_launcher_foreground),
+                                contentDescription = stringResource(R.string.app_name),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                         Text(
                             stringResource(R.string.app_name),
                             fontSize = 30.sp,
