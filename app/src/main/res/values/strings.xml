@@ -88,8 +88,9 @@
     <string name="unsaved_title">Unsaved changes</string>
     <string name="unsaved_message">You have unsaved changes. Do you want to save them?</string>
     <string name="discard">Discard</string>
-    <string name="about_studio">BARTKU Dev Studio</string>
-    <string name="author_website">Author website</string>
+    <string name="about_studio">BARTKU.EU</string>
+    <string name="developer_label">Developer</string>
+    <string name="author_website">Website</string>
     <string name="facebook">Facebook</string>
     <string name="twitter_x">X (Twitter)</string>
     <string name="github">GitHub</string>

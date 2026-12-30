@@ -350,10 +350,12 @@ fun SettingsScreen(onBack: () -> Unit) {
             ) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.about_studio), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(2.dp))
+                    Text(stringResource(R.string.developer_label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(16.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         AboutIcon(R.drawable.ic_author_home, stringResource(R.string.author_website)) {
-                            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.not_available_now)) }
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://bartku.eu")))
                         }
                         AboutIcon(R.drawable.ic_facebook, stringResource(R.string.facebook)) {
                             scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.not_available_now)) }
@@ -362,7 +364,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                             scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.not_available_now)) }
                         }
                         AboutIcon(R.drawable.ic_github, stringResource(R.string.github)) {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/bartku-eu")))
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.bartku.eu")))
                         }
                     }
                     Spacer(Modifier.height(16.dp))

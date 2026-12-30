@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  Status: <strong>RC</strong> (Release Candidate) · Build <strong>261221001</strong> · Android 8.0+
+  Status: <strong>RC</strong> (Release Candidate) · Build <strong>261230001</strong> · Android 8.0+
 </p>
 
 <p align="center">
