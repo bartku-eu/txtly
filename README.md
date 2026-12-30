@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="Txtly-icon-logo.png" width="128" alt="Txtly" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/txtly_light.png">
+    <img src="assets/brand/txtly_dark.png" width="220" alt="Txtly" />
+  </picture>
 </p>
 
 <h1 align="center">Txtly</h1>
