@@ -90,6 +90,8 @@
     <string name="discard">Odrzuć</string>
     <string name="about_studio">BARTKU.EU</string>
     <string name="developer_label">Developer</string>
+    <string name="info_section">Informacje</string>
+    <string name="app_description">Lekki edytor tekstu i kodu dla Androida.</string>
     <string name="author_website">Strona internetowa</string>
     <string name="facebook">Facebook</string>
     <string name="twitter_x">X (Twitter)</string>
