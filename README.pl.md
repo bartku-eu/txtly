@@ -9,12 +9,24 @@
 </p>
 
 <p align="center">
-  Status: <strong>RC</strong> (Release Candidate) · Build <strong>261230004</strong> · Android 8.0+
+  Status: <strong>RC</strong> (Release Candidate) · Build <strong>261230005</strong> · Android 8.0+
 </p>
 
 <p align="center">
   <a href="README.md">English</a>
 </p>
+
+## Pobieranie i instalacja
+
+- **Wydanie:** [Txtly RC-261230005](https://github.com/bartku-eu/txtly/releases/tag/rc-261230005)
+- **APK:** [Txtly-RC-261230005.apk](https://github.com/bartku-eu/txtly/releases/download/rc-261230005/Txtly-RC-261230005.apk)
+- **Wymagania:** Android 8.0+ (`minSdk 26`), `versionCode 2`, `versionName RC-261230005`
+- **SHA-256 (APK):** `5029cf6bcadaa4c9c5aec379d58af74f3c9dc80187fa1dd77f12f1c325f96e0e`
+
+1. Pobierz `Txtly-RC-261230005.apk` ze strony wydania w przeglądarce telefonu.
+2. Gdy system zapyta, zezwól przeglądarce na instalowanie nieznanych aplikacji („Instaluj nieznane aplikacje”).
+3. Otwórz pobrany plik APK i potwierdź instalację.
+4. Przy aktualizacji starszej wersji debug najpierw ją odinstaluj (inny pakiet/podpis).
 
 ## Zrzuty ekranu
 
@@ -35,7 +47,7 @@ Zrzuty wygenerowane z rzeczywistego interfejsu Compose przez Robolectric + Robor
 ## Funkcje
 
 - **Pliki i foldery:** otwieranie plików i folderów przez Android Storage Access Framework, „Otwórz w” / „Edytuj” z innych aplikacji, drzewo folderów i pasek boczny, tworzenie, zmiana nazwy, przenoszenie i usuwanie.
-- **Edytor:** zapis, „Zapisz jako” (kopia) i pytanie o niezapisane zmiany, opcjonalny dostęp „Wszystkie pliki” do nadpisywania plików z innych aplikacji, wyszukiwanie i zamiana, formatowanie (pogrubienie, kursywa, podkreślenie, kolor, rozmiar).
+- **Edytor:** zapis, „Zapisz jako” (kopia) i pytanie o niezapisane zmiany, opcjonalny dostęp „Wszystkie pliki” do nadpisywania plików z innych aplikacji, wyszukiwanie i zamiana, przewijany lub dwuwierszowy pasek formatowania Markdown.
 - **Markdown:** podgląd z kolorowaniem składni, bloki kodu przyjazne diagramom, offline'owe renderowanie LaTeX, eksport do PDF i HTML.
 - **GitHub:** publiczne i prywatne repozytoria z Personal Access Tokenem, przeglądanie plików i folderów, ostatnie, ulubione i filtr GitHub.
 - **Historia i wygoda:** ostatnie pliki i foldery, ulubione, wyszukiwanie, jasny/ciemny motyw z paletą Material 3, lokalizacja PL/EN.
@@ -66,6 +78,9 @@ export ANDROID_HOME=/workspace/android-sdk
 ## Ograniczenia
 
 - Wszystkie zaplanowane funkcje są ukończone, ale projekt jest w fazie RC — przed RTM wymaga końcowej stabilizacji i testów, w tym instalacji APK i weryfikacji na prawdziwym telefonie po stronie właściciela. Zrzuty JVM nie zastępują testów na urządzeniu. Dostęp „Wszystkie pliki” jest opcjonalny i wymaga zgody użytkownika.
+- Prywatne repozytoria GitHub wymagają tokenu fine-grained z dostępem Contents + Metadata do odczytu albo klasycznego tokenu z zakresem `repo`; token jest przechowywany tylko na urządzeniu w szyfrowaniu opartym o Android Keystore.
+- Bardzo duże pliki lub złożony Markdown/LaTeX mogą działać wolniej na słabszych telefonach; dostawcy SAF mogą zachowywać się różnie w zależności od urządzenia.
+- Facebook i X w aplikacji są nieaktywnymi placeholderami do czasu powstania prawdziwych profili.
 
 ## Dokumentacja
 
@@ -75,4 +90,4 @@ export ANDROID_HOME=/workspace/android-sdk
 
 MIT — zobacz [LICENSE](LICENSE). Biblioteki i czcionki zewnętrzne zachowują własne licencje ([THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).
 
-© 2026 Bartosz Kuźduba · [github.com/bartku-eu](https://github.com/bartku-eu)
+© 2026 Bartosz Kuźduba · [github.bartku.eu](https://github.bartku.eu)

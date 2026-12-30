@@ -9,12 +9,24 @@
 </p>
 
 <p align="center">
-  Status: <strong>RC</strong> (Release Candidate) · Build <strong>261230004</strong> · Android 8.0+
+  Status: <strong>RC</strong> (Release Candidate) · Build <strong>261230005</strong> · Android 8.0+
 </p>
 
 <p align="center">
   <a href="README.pl.md">Polski</a>
 </p>
+
+## Download and installation
+
+- **Release:** [Txtly RC-261230005](https://github.com/bartku-eu/txtly/releases/tag/rc-261230005)
+- **APK:** [Txtly-RC-261230005.apk](https://github.com/bartku-eu/txtly/releases/download/rc-261230005/Txtly-RC-261230005.apk)
+- **Requirements:** Android 8.0+ (`minSdk 26`), `versionCode 2`, `versionName RC-261230005`
+- **SHA-256 (APK):** `5029cf6bcadaa4c9c5aec379d58af74f3c9dc80187fa1dd77f12f1c325f96e0e`
+
+1. Download `Txtly-RC-261230005.apk` from the release page in your phone browser.
+2. When prompted, allow your browser to install unknown apps (“Install unknown apps”).
+3. Open the downloaded APK and confirm installation.
+4. If updating an older Txtly debug build, uninstall it first (different package/signature).
 
 ## Screenshots
 
@@ -35,7 +47,7 @@ Screenshots rendered from the real Compose UI with Robolectric + Roborazzi (411 
 ## Features
 
 - **Files and folders:** open files and folders through the Android Storage Access Framework, “Open with” / “Edit” from other apps, folder tree and sidebar, create, rename, move and delete.
-- **Editor:** save, Save As (copy) and unsaved-changes prompt, optional “All files access” to overwrite files opened from other apps, search and replace, formatting (bold, italic, underline, colour, size), line numbers.
+- **Editor:** save, Save As (copy) and unsaved-changes prompt, optional “All files access” to overwrite files opened from other apps, search and replace, scrollable/two-row Markdown formatting bar.
 - **Markdown:** syntax-highlighted preview, diagram-friendly code blocks, offline LaTeX rendering, PDF and HTML export.
 - **GitHub:** public and private repositories with a Personal Access Token, file/folder browsing, recents, favourites and a GitHub filter.
 - **History and comfort:** recent files and folders, favourites, search, light/dark theme with a Material 3 blue palette, PL/EN localization.
@@ -66,6 +78,9 @@ export ANDROID_HOME=/workspace/android-sdk
 ## Limitations
 
 - All planned features are complete, but the project is in RC — final stabilisation and testing, including APK installation and real-phone verification, remain owner-side before RTM. JVM screenshots do not replace device tests. “All files access” is optional and requires user consent.
+- GitHub private repositories need a fine-grained token with Contents + Metadata read access or a classic token with `repo` scope; the token is stored only on the device in Android Keystore-backed encryption.
+- Very large files or complex Markdown/LaTeX may be slower on low-end devices; SAF providers can behave differently depending on the device.
+- Facebook and X links in the app are inactive placeholders until real profiles exist.
 
 ## Documentation
 
@@ -75,4 +90,4 @@ export ANDROID_HOME=/workspace/android-sdk
 
 MIT — see [LICENSE](LICENSE). Third-party libraries and fonts keep their own licenses ([THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).
 
-© 2026 Bartosz Kuźduba · [github.com/bartku-eu](https://github.com/bartku-eu)
+© 2026 Bartosz Kuźduba · [github.bartku.eu](https://github.bartku.eu)

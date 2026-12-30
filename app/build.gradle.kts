@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -9,7 +11,18 @@ fun buildStateValue(key: String): String =
     Regex("\"$key\"\\s*:\\s*\"?([^\",\\n]+)\"?").find(buildStateText)?.groupValues?.get(1)?.trim().orEmpty()
 val buildId = buildStateValue("buildId").ifBlank { "261208068" }
 val buildPhase = buildStateValue("phase").ifBlank { "Alpha" }
+val stateVersionCode = buildStateValue("versionCode").toIntOrNull() ?: 1
+val buildVersionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: stateVersionCode
 val buildVersionName = "$buildPhase-$buildId"
+
+val keystorePropsPath = System.getenv("TXTLY_KEYSTORE_PROPERTIES")
+    ?: "/workspace/keys/txtly-mobile/keystore.properties"
+val keystorePropsFile = file(keystorePropsPath)
+val releaseSigningProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
 
 android {
     namespace = "com.txtly.app"
@@ -19,11 +32,22 @@ android {
         applicationId = "com.txtly.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = buildVersionCode
         versionName = buildVersionName
         buildConfigField("String", "BUILD_ID", "\"$buildId\"")
         buildConfigField("String", "PHASE", "\"$buildPhase\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("release") {
+            if (keystorePropsFile.exists()) {
+                storeFile = file(releaseSigningProps.getProperty("storeFile"))
+                storePassword = releaseSigningProps.getProperty("storePassword")
+                keyAlias = releaseSigningProps.getProperty("keyAlias")
+                keyPassword = releaseSigningProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -33,6 +57,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (keystorePropsFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
             applicationIdSuffix = ".debug"

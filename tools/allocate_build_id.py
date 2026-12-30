@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
 """Allocate the next Txtly Build ID (YYMMDDNNN) and persist build-state.json."""
+import argparse
 import json
 import os
-import sys
 from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATE = os.path.join(ROOT, "build-state.json")
 
+parser = argparse.ArgumentParser()
+parser.add_argument("--phase", default=None, help="Override lifecycle phase (e.g. RC)")
+args = parser.parse_args()
+
 with open(STATE, "r", encoding="utf-8") as f:
     state = json.load(f)
+
+if args.phase:
+    state["phase"] = args.phase.strip()
 
 now = datetime.now()
 date_str = now.strftime("%Y-%m-%d")
@@ -24,12 +31,16 @@ if sequence > 999:
     raise SystemExit("Daily build sequence exhausted (999). Ask the owner before changing the format.")
 
 build_id = f"{day_prefix}{sequence:03d}"
-version_name = f"{state.get('phase', 'Alpha')}-{build_id}"
+phase = state.get("phase", "Alpha")
+version_code = int(state.get("versionCode", 1)) + 1
+version_name = f"{phase}-{build_id}"
 
 state.update({
+    "phase": phase,
     "buildId": build_id,
     "date": date_str,
     "sequence": sequence,
+    "versionCode": version_code,
     "versionName": version_name,
     "lastResult": "allocated",
 })

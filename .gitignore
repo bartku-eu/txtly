@@ -29,3 +29,6 @@ build-state.lock
 
 # Local APK backups
 backups/
+
+# Local milestone packages
+Releases/
